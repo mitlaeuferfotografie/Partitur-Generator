@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📋 Partitur-Generator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><text y=%2250%22 font-size=%2250%22>📋</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="app-kopf">
+  <h1>📋 Partitur-Generator</h1>
+  <p class="app-untertitel">Vereinfachte Spiel-mit-Partituren für Boomwhackers &amp; Klassen-Instrumentarium</p>
+</header>
+
+<main id="editor-bereich">
+
+  <section class="panel" id="panel-lied">
+    <h2>1. Lied</h2>
+    <div class="feld-zeile">
+      <label>Titel
+        <input type="text" id="lied-titel" placeholder="z. B. Mein Lied">
+      </label>
+      <label>Taktart
+        <select id="lied-taktart">
+          <option value="2/4">2/4</option>
+          <option value="3/4">3/4</option>
+          <option value="4/4" selected>4/4</option>
+        </select>
+      </label>
+      <label>Auftakt (Viertel)
+        <input type="number" id="lied-auftakt" min="0" max="8" step="1" value="0">
+      </label>
+    </div>
+    <div class="feld-zeile">
+      <label class="checkbox-feld"><input type="checkbox" id="lied-tonname" checked> Tonname im Kästchen anzeigen</label>
+      <label>Ansicht
+        <select id="lied-ansicht">
+          <option value="ausgeschrieben">ausgeschrieben (linear)</option>
+          <option value="kompakt">kompakt (mit Wiederholungen)</option>
+        </select>
+      </label>
+    </div>
+    <div class="feld-zeile knopf-zeile">
+      <button type="button" id="btn-speichern">💾 Speichern (Datei)</button>
+      <button type="button" id="btn-laden">📂 Laden (Datei)</button>
+      <input type="file" id="datei-laden" accept=".json,application/json" hidden>
+      <button type="button" id="btn-beispiel">Beispiel laden</button>
+      <button type="button" id="btn-drucken">🖨️ Drucken</button>
+      <button type="button" id="btn-tafel">🖥️ Tafel-Vollbild</button>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-stimmen">
+    <h2>2. Stimmen</h2>
+    <div id="stimmen-liste"></div>
+    <button type="button" id="btn-stimme-hinzufuegen">+ Stimme hinzufügen</button>
+  </section>
+
+  <section class="panel" id="panel-bausteine">
+    <h2>3. Bausteine</h2>
+    <div id="bausteine-liste"></div>
+    <div class="feld-zeile neuer-baustein">
+      <select id="neuer-baustein-typ">
+        <option value="Intro">Intro</option>
+        <option value="Strophe">Strophe</option>
+        <option value="Refrain">Refrain</option>
+        <option value="Zwischenteil">Zwischenteil</option>
+        <option value="Outro">Outro</option>
+      </select>
+      <label>Länge (Takte) <input type="number" id="neuer-baustein-laenge" min="1" max="32" value="4"></label>
+      <label class="checkbox-feld"><input type="checkbox" id="neuer-baustein-text" checked> hat Text</label>
+      <button type="button" id="btn-baustein-hinzufuegen">+ Baustein anlegen</button>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-ablauf">
+    <h2>4. Ablauf</h2>
+    <div id="ablauf-liste"></div>
+    <div class="feld-zeile">
+      <select id="ablauf-baustein-auswahl"></select>
+      <button type="button" id="btn-ablauf-hinzufuegen">+ zum Ablauf hinzufügen</button>
+    </div>
+  </section>
+
+</main>
+
+<section class="panel" id="panel-partitur">
+  <h2 class="nur-bildschirm">5. Partitur (Kästchen anklicken zum Füllen)</h2>
+  <div id="partitur-container"></div>
+</section>
+
+<div id="boomwhacker-palette" class="palette" hidden></div>
+
+<div id="druck-dialog" class="modal" hidden>
+  <div class="modal-inhalt">
+    <h2>Drucken</h2>
+    <div class="feld-zeile">
+      <label><input type="radio" name="druck-umfang" value="gesamt" checked> Gesamtpartitur</label>
+      <label><input type="radio" name="druck-umfang" value="einzel"> Einzelstimme(n)</label>
+    </div>
+    <div id="druck-stimmen-auswahl" class="feld-zeile"></div>
+    <div class="feld-zeile">
+      <label class="checkbox-feld"><input type="checkbox" id="druck-blass" checked> andere Stimmen blass mit anzeigen</label>
+    </div>
+    <div class="feld-zeile knopf-zeile">
+      <button type="button" id="btn-druck-start">Drucken</button>
+      <button type="button" id="btn-druck-abbrechen">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<footer class="app-fuss nur-bildschirm">
+  <p>Eigenständiges Arbeitswerkzeug für Lehrkräfte. <a href="#" id="link-impressum">Impressum &amp; Datenschutz</a></p>
+</footer>
+
+<script src="data/instrumente.js"></script>
+<script src="data/boomwhacker-farben.js"></script>
+<script src="model.js"></script>
+<script src="render.js"></script>
+<script src="print.js"></script>
+<script src="script.js"></script>
+</body>
+</html>

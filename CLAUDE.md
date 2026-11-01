@@ -1,0 +1,20 @@
+# Projektregeln
+
+- Eigenständige App. **Nicht** in die Musik-Apps-Übersicht (`Musik-Apps`-Repo)
+  eintragen, keinen Zurück-Link dorthin setzen.
+- Verbindliche fachliche Vorgaben stehen in
+  `../Spiel-mit-Partitur/Konzeptnotiz_Spiel-mit-Partitur_fuer_Code.md`
+  (Abschnitte 1–9 verbindlich, Abschnitt 10 Vorschläge). Vor größeren
+  Änderungen am Datenmodell oder an der Partitur-Optik dort nachlesen.
+- Instrumentensymbole liegen in `assets/instrumente/` (27 SVGs, Strichstil
+  `#1e293b`, 3px, viewBox 64×64) — 1:1 aus
+  `../Spiel-mit-Partitur/Instrumentensymbole/` übernommen. Bei neuen Symbolen
+  denselben Stil verwenden.
+- Keine Beispiel-Partituren mit geschützten Liedtexten ins Repo — nur
+  gemeinfreie Lieder oder Platzhaltertext.
+- Vor Veröffentlichung: Impressum-Link in `index.html` (`#link-impressum`) auf
+  das tatsächliche Impressum von `mitlaeuferfotografie.github.io` setzen
+  (README dort vorher lesen).
+- Diese App wird NICHT automatisch auf `mitlaeuferfotografie.github.io`
+  eingetragen — die Lehrkraft möchte das zwar, aber die Platzierung (eigene
+  Karte „für Lehrkräfte“ vs. eigener Abschnitt) ist noch mit ihr zu klären.
