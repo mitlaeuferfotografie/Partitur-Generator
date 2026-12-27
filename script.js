@@ -10,6 +10,17 @@
   let bearbeiten = false;
   const partitur = $("partitur");
 
+  // Vorlieben gelten für dieses Gerät, nicht für das Lied.
+  function vorliebe(name, wert) {
+    try {
+      if (wert === undefined) return localStorage.getItem("partitur-generator:" + name);
+      localStorage.setItem("partitur-generator:" + name, wert);
+    } catch (e) { /* privater Modus: Vorliebe gilt nur bis zum Schließen */ }
+    return null;
+  }
+  let hoerbar = vorliebe("hoeren") !== "nein";
+  let spalteZu = vorliebe("spalte") === "zu";
+
   // --- Verlauf (Rückgängig) und Neuzeichnen --------------------------------------
 
   let stand = JSON.stringify(lied);
@@ -22,6 +33,7 @@
     $("start").hidden = !leer;
     $("hauptmenue").hidden = leer && !bearbeiten; // die Startseite zeigt alle Wege als Karten
     $("werkzeuge").hidden = leer || !bearbeiten;
+    $("editor").hidden = !bearbeiten || (spalteZu && !leer);
     partitur.parentElement.hidden = leer;
     ["btn-speichern", "btn-drucken", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
     if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: bearbeiten });
@@ -301,13 +313,31 @@
     bearbeiten = an;
     if (an) tonWaehlen();
     document.body.classList.toggle("bearbeiten", an);
-    $("editor").hidden = !an;
     $("btn-menue").setAttribute("aria-pressed", String(an));
     $("btn-menue").textContent = an ? "Fertig" : "Bearbeiten";
     $("muster").hidden = true;
     zeigen();
   }
   $("btn-menue").addEventListener("click", function () { modus(!bearbeiten); });
+
+  function spalteSetzen(zu) {
+    spalteZu = zu;
+    $("btn-spalte").textContent = zu ? "› Stimmen und Text" : "‹";
+    $("btn-spalte").title = zu ? "Seitenspalte zeigen" : "Seitenspalte einklappen, die Partitur wird größer";
+    $("btn-spalte").setAttribute("aria-label", zu ? "Stimmen und Text: Seitenspalte zeigen" : "Seitenspalte einklappen");
+  }
+  $("btn-spalte").addEventListener("click", function () {
+    spalteSetzen(!spalteZu);
+    vorliebe("spalte", spalteZu ? "zu" : "offen");
+    zeigen();
+  });
+  spalteSetzen(spalteZu);
+
+  $("app-hoeren").checked = hoerbar;
+  $("app-hoeren").addEventListener("change", function () {
+    hoerbar = this.checked;
+    vorliebe("hoeren", hoerbar ? "ja" : "nein");
+  });
 
   document.addEventListener("click", function (e) {
     document.querySelectorAll(".menue[open]").forEach(function (m) {
@@ -345,6 +375,7 @@
   ["btn-neu", "start-leer"].forEach(function (id) {
     $(id).addEventListener("click", function () {
       const ersetzt = lied.bausteine.length > 0, neu = M.neuesLied();
+      spalteSetzen(false); // dort stehen Titel und Stimmen, die jetzt dran sind
       M.ablaufHinzufuegen(neu, M.bausteinHinzufuegen(neu, "Strophe", 4).id);
       ersetzen(neu, ersetzt ? "Neues, leeres Lied." : "", true);
       $("lied-titel").focus();
@@ -370,6 +401,30 @@
     if (benutzt.size && !benutzt.has(ton)) ton = PG.NOTENREIHE.find(function (n) { return benutzt.has(n); });
   }
 
+  function tonNehmen(n) {
+    ton = n;
+    radieren = false;
+    renderToene();
+    hoeren(lied.stimmen.find(M.hatToene), { anschlag: n });
+  }
+
+  // Buchstabe = Ton mit diesem Namen. Töne aus dem Lied zuerst, nochmal drücken wechselt z. B. von E zu E♭.
+  function tonZurTaste(taste) {
+    const tonart = PG.Harmonie.tonartVon(lied), benutzt = benutzteToene();
+    const passend = function (b) {
+      return PG.NOTENREIHE.filter(function (n) { return PG.Harmonie.tonname(n, tonart)[0].toUpperCase() === b; });
+    };
+    let wahl = passend(taste);
+    if (!wahl.length && taste === "B") wahl = passend("H"); // in Kreuz-Tonarten gibt es kein B
+    wahl = wahl.filter(function (n) { return benutzt.has(n); }).concat(wahl.filter(function (n) { return !benutzt.has(n); }));
+    return wahl.length ? wahl[(wahl.indexOf(ton) + 1) % wahl.length] : null;
+  }
+
+  function hoeren(stimme, wert) {
+    if (!hoerbar || !stimme || !wert.anschlag) return;
+    PG.Animation.vorspielen(M.toeneVon(wert), PG.instrumentById(stimme.instrument).oktave || 0);
+  }
+
   function renderToene() {
     const tonart = PG.Harmonie.tonartVon(lied);
     const benutzt = benutzteToene();
@@ -383,7 +438,8 @@
       b.style.background = farbe;
       b.style.color = PG.Render.schriftfarbe(farbe);
       b.setAttribute("aria-pressed", String(!radieren && n === ton));
-      b.addEventListener("click", function () { ton = n; radieren = false; renderToene(); });
+      b.title = "Taste " + b.textContent[0].toUpperCase();
+      b.addEventListener("click", function () { tonNehmen(n); });
       return b;
     }));
     $("btn-radierer").setAttribute("aria-pressed", String(radieren));
@@ -417,11 +473,42 @@
 
   function anmalen(e) {
     const ziel = zelleVon(e);
-    if (!malen.wert) malen.wert = neuerWert(ziel);
     ziel.zellen[ziel.index] = Object.assign({}, malen.wert);
     e.classList.add("gemalt");
+    PG.Render.vorschau(e, ziel.stimme, malen.wert, lied);
     malen.gemalt = true;
+    einmalHoeren(ziel.stimme);
   }
+  function einmalHoeren(stimme) {
+    if (!malen.gehoert) hoeren(stimme, malen.wert);
+    malen.gehoert = true;
+  }
+
+  // Der Ton, der in diesem Kästchen klingt, auch wenn er schon früher angeschlagen wurde
+  function klingenderTon(ziel) {
+    const block = M.klingtNach(ziel.stimme) && M.bloecke(ziel.zellen).find(function (b) { return b.start <= ziel.index && ziel.index < b.ende; });
+    return M.toeneVon(ziel.zellen[block ? block.start : ziel.index])[0];
+  }
+  function tonAufnehmen(n) {
+    malenAbbrechen();
+    tonNehmen(n);
+    melden("Ton " + PG.Harmonie.tonname(n, PG.Harmonie.tonartVon(lied)) + " ausgewählt.");
+  }
+  function malenAbbrechen() {
+    if (!malen) return;
+    clearTimeout(malen.uhr);
+    malen = null;
+    zeigen();
+  }
+
+  partitur.addEventListener("contextmenu", function (e) {
+    const zelle = bearbeiten && e.target.closest(".zelle");
+    if (!zelle) return;
+    e.preventDefault();
+    if (malen && malen.gemalt) return;
+    const n = klingenderTon(zelleVon(zelle));
+    if (n && (n !== ton || radieren)) tonAufnehmen(n);
+  });
 
   partitur.addEventListener("pointerdown", function (e) {
     if (e.button !== 0 || document.body.classList.contains("tafel")) return;
@@ -441,7 +528,17 @@
       return;
     }
     const zelle = e.target.closest(".zelle");
-    if (zelle) malen = { start: zelle, letzte: zelle, stimme: zelle.dataset.stimme, wert: null, gemalt: false };
+    if (!zelle || malen) return;
+    const ziel = zelleVon(zelle);
+    malen = { start: zelle, letzte: zelle, stimme: zelle.dataset.stimme, wert: neuerWert(ziel), gemalt: false, gehoert: false, uhr: 0 };
+    zelle.classList.add("gemalt");
+    // Mit dem Finger könnte es noch ein Rollen der Seite werden, deshalb dort erst der Rahmen.
+    if (e.pointerType !== "touch") {
+      PG.Render.vorschau(zelle, ziel.stimme, malen.wert, lied);
+      einmalHoeren(ziel.stimme);
+    }
+    const n = klingenderTon(ziel);
+    if (n && (n !== ton || radieren)) malen.uhr = setTimeout(function () { tonAufnehmen(n); }, 550);
   });
 
   window.addEventListener("pointermove", function (e) {
@@ -454,6 +551,7 @@
     const unter = document.elementFromPoint(e.clientX, e.clientY);
     const zelle = unter && unter.closest("#partitur .zelle");
     if (!zelle || zelle === malen.letzte || zelle.dataset.stimme !== malen.stimme) return;
+    clearTimeout(malen.uhr);
     if (!malen.gemalt) anmalen(malen.start);
     // Bei schnellem Wischen auch die übersprungenen Kästchen füllen.
     const reihe = Array.from(partitur.querySelectorAll('.zelle[data-stimme="' + CSS.escape(malen.stimme) + '"]'));
@@ -473,6 +571,7 @@
       ziehen = null;
       fertig();
     } else if (malen) {
+      clearTimeout(malen.uhr);
       if (!malen.gemalt) anmalen(malen.start);
       malen = null;
       fertig();
@@ -480,7 +579,8 @@
   });
   window.addEventListener("pointercancel", function () {
     const gemalt = malen && malen.gemalt;
-    malen = null;
+    if (gemalt) malen = null;
+    else malenAbbrechen();
     if (ziehen) { ziehen = null; zeigen(); }
     if (gemalt) fertig();
   });
@@ -814,7 +914,15 @@
       return;
     }
     if (e.key === "Escape") $("muster").hidden = true;
-    const imText = e.target.closest && e.target.closest("input, textarea, dialog");
+    const imText = e.target.closest && e.target.closest("input, textarea, select, dialog");
+    if (bearbeiten && !imText && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !document.querySelector("dialog[open]")) {
+      const buchstabe = e.key.toUpperCase();
+      if (buchstabe === "R") $("btn-radierer").click();
+      else if (/^[A-H]$/.test(buchstabe) && !$("toene").hidden) {
+        const n = tonZurTaste(buchstabe);
+        if (n) tonNehmen(n);
+      }
+    }
     if (!(e.ctrlKey || e.metaKey) || imText) return;
     const taste = e.key.toLowerCase();
     if (taste === "z" && !e.shiftKey) verlauf(undo, redo);

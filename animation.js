@@ -966,7 +966,15 @@ window.PG = window.PG || {};
     }
   });
 
+  // Kurzer Ton beim Eintragen. Ohne Tonhöhe (Rhythmusinstrument) ein Klick.
+  function vorspielen(toene, oktave) {
+    const wann = klangwerk().ctx.currentTime + 0.01;
+    if (!toene.length) klick(wann, false);
+    toene.forEach(function (t) { tonKlang(wann, t, oktave, 0.6); });
+  }
+
   PG.Animation = {
+    vorspielen: vorspielen,
     klangwerk: klangwerk,
     klickIn: function (sekunden) { klick(klang.ctx.currentTime + Math.max(0, sekunden), true); },
     musikMerken: function (datei) { musikdatei = datei; },

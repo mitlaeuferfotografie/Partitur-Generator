@@ -228,6 +228,14 @@ window.PG = window.PG || {};
     if (wert.stopp && !wert.anschlag) zelle.appendChild(stoppzeichen());
   }
 
+  // Zeigt beim Drücken und Wischen schon den neuen Inhalt, bevor die Partitur neu gezeichnet wird.
+  function vorschau(zelle, stimme, wert, lied) {
+    zelle.replaceChildren();
+    if (M.toeneVon(wert).length) zelle.appendChild(tonkasten(wert, lied, { tonart: PG.Harmonie.tonartVon(lied) }));
+    else if (wert.anschlag) zelle.appendChild(klangzeichen(stimme.klangart, 1));
+    else if (wert.stopp) zelle.appendChild(stoppzeichen());
+  }
+
   function zeichneBloecke(teile, stimme, zellen, stueck, zeile, lied, opt) {
     M.bloecke(zellen).forEach(function (b) {
       const von = Math.max(b.start, stueck.start);
@@ -255,7 +263,7 @@ window.PG = window.PG || {};
 
   function zeichneText(e, system, stuecke, textzeilen) {
     for (let r = 0; r < textzeilen; r++) {
-      const zeile = setze(el("div", "textzeile"), ERSTE_SPALTE, system.spalten, 2 + r);
+      const zeile = setze(el("div", "textzeile" + (r === 0 ? " oben" : "")), ERSTE_SPALTE, system.spalten, 2 + r);
       zeile.dataset.spalten = system.spalten;
       if (textzeilen > 1) {
         const text = stuecke[0].gruppe.baustein.texte[stuecke[0].gruppe.texte[r]];
@@ -324,5 +332,5 @@ window.PG = window.PG || {};
   }
 
   PG.el = el;
-  PG.Render = { renderPartitur: renderPartitur, passeTextAn: passeTextAn, schriftfarbe: schriftfarbe };
+  PG.Render = { renderPartitur: renderPartitur, passeTextAn: passeTextAn, vorschau: vorschau, schriftfarbe: schriftfarbe };
 })();

@@ -86,14 +86,16 @@
       </label>
       <label class="haken"><input type="checkbox" id="lied-tonname"> Tonnamen in den Kästchen</label>
       <label class="haken"><input type="checkbox" id="lied-neue-zeile"> Jeder Abschnitt beginnt in einer neuen Zeile</label>
+      <label class="haken"><input type="checkbox" id="app-hoeren"> Töne beim Eintragen hören</label>
     </details>
   </aside>
 
   <main>
     <div class="werkzeuge" id="werkzeuge" hidden>
+      <button type="button" id="btn-spalte" class="knopf knopf-klein" aria-controls="editor"></button>
       <div id="toene" class="toene" role="group" aria-label="Ton wählen"></div>
       <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-expanded="false">weitere Töne</button>
-      <button type="button" id="btn-radierer" class="knopf knopf-klein" aria-pressed="false">Radierer</button>
+      <button type="button" id="btn-radierer" class="knopf knopf-klein" title="Taste R" aria-pressed="false">Radierer</button>
       <span class="abstand"></span>
       <button type="button" id="btn-zurueck" class="knopf knopf-klein">↶ Rückgängig</button>
       <button type="button" id="btn-vor" class="knopf knopf-klein" aria-label="Wiederholen">↷</button>

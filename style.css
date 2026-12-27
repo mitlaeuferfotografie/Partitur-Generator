@@ -5,6 +5,7 @@
   --flaeche: #e9edf2;
   --papier: #fffefb;
   --akzent: #6a3fa0; /* das Lila des Boomwhacker-A */
+  --kopf: 59px;      /* Höhe der Kopfleiste */
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +34,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .knopf[aria-pressed="true"], .knopf[aria-expanded="true"] { background: var(--tinte); border-color: var(--tinte); color: #fff; }
 .knopf-haupt { background: var(--akzent); border-color: var(--akzent); color: #fff; font-weight: 600; }
 .knopf-haupt:active { background: #54307f; }
-.knopf-klein { min-height: 36px; padding: 4px 11px; font-size: 14px; }
+.knopf-klein { flex-shrink: 0; min-height: 36px; min-width: 36px; padding: 4px 11px; font-size: 14px; }
 .knopfreihe { display: flex; flex-wrap: wrap; gap: 6px; }
 .knopfreihe.rechts { justify-content: flex-end; margin-top: 16px; }
 
@@ -78,8 +79,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .arbeitsflaeche { display: flex; align-items: flex-start; }
 #editor {
-  position: sticky; top: 59px; flex: 0 0 400px;
-  height: calc(100vh - 59px); overflow-y: auto; padding: 14px 16px 40px;
+  position: sticky; top: var(--kopf); flex: 0 0 400px;
+  height: calc(100vh - var(--kopf)); overflow-y: auto; padding: 14px 16px 40px;
   background: #fff; border-right: 1px solid var(--rand);
 }
 main { flex: 1; min-width: 0; padding: 12px 16px; }
@@ -100,11 +101,12 @@ main { flex: 1; min-width: 0; padding: 12px 16px; }
 #ablauf-liste select { flex: 0 1 130px; width: auto; }
 
 .werkzeuge {
-  position: sticky; top: 59px; z-index: 20;
+  position: sticky; top: var(--kopf); z-index: 20;
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 8px 0; background: var(--flaeche);
 }
 .toene { display: flex; gap: 4px; }
+#btn-spalte { font-size: 15px; font-weight: 600; }
 .tonknopf {
   width: 42px; height: 42px; border: 2px solid transparent; border-radius: 8px;
   font-weight: 700; cursor: pointer;
@@ -138,7 +140,7 @@ main { flex: 1; min-width: 0; padding: 12px 16px; }
 .partitur {
   --klammer: 1.1cqw; --instrument: 11.6cqw;
   --marken: 3.1cqw; --text: 2.5cqw; --stimme: 4.7cqw; --nummern: 1.7cqw;
-  container-type: inline-size; min-width: 700px; color: var(--tinte); line-height: 1.2;
+  container-type: inline-size; min-width: 680px; color: var(--tinte); line-height: 1.2;
 }
 .partitur-kopf { display: flex; align-items: baseline; gap: 2cqw; margin-bottom: 1.2cqw; }
 .partitur-kopf h2 { margin: 0; font-size: 2.6cqw; }
@@ -208,10 +210,28 @@ button.instrument:hover { background: var(--flaeche); }
 
 .bearbeiten #partitur .zelle { cursor: pointer; touch-action: pan-y; }
 .bearbeiten #partitur .zelle:hover { background: #eef1f5; }
-#partitur .zelle.gemalt { box-shadow: inset 0 0 0 .3cqw var(--akzent); }
+#partitur .zelle.gemalt { box-shadow: inset 0 0 0 .3cqw var(--akzent); background: var(--papier); z-index: 2; }
+.bearbeiten #partitur .zelle, .bearbeiten #partitur .silbe { -webkit-touch-callout: none; user-select: none; }
 .bearbeiten #partitur .silbe { cursor: grab; touch-action: none; user-select: none; }
 .bearbeiten #partitur .silbe:hover, #partitur .silbe.gezogen { background: var(--tinte); color: #fff; }
 .bearbeiten #partitur .silbe.gezogen { cursor: grabbing; z-index: 5; }
+
+/* Unsichtbar größere Greiffläche, nur dorthin, wo sonst nichts anzutippen ist */
+.bearbeiten #partitur .silbe::before { content: ""; position: absolute; inset: -.2cqw -1cqw; }
+.bearbeiten #partitur .oben .silbe::before { inset: -3.2cqw -1.4cqw -.3cqw; }
+
+/* Finger oder Stift: Tablet, digitale Tafel, Notebook mit Touchscreen */
+@media (any-pointer: coarse) {
+  :root { --kopf: 61px; }
+  .knopf, .knopf-klein { min-height: 44px; min-width: 44px; }
+  .tonknopf { width: 44px; height: 44px; }
+  #ablauf-liste .name { flex: 1 0 76px; }
+  #ablauf-liste select { flex: 1 1 112px; padding: 5px 4px; }
+  .feld input, .feld select, .zeile input, .zeile select, .haken { min-height: 44px; }
+  body .meldung button { min-height: 44px; }
+  .haken input { width: 22px; height: 22px; min-height: 0; }
+  #editor summary, .mehr summary { padding: 13px 0; }
+}
 
 /* --- Schwebende Teile --- */
 

@@ -47,6 +47,10 @@ mit Stimmen, Abschnitten und Einstellungen.
   aus dem Import oder werden aus den Grundtönen erraten und lassen sich ändern
 - **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
   wird erkannt und lässt sich unter „Bearbeiten“ → „Einstellungen“ festlegen
+- Beim Eintragen erklingt der Ton (abschaltbar unter „Einstellungen“). Am PC wählen die
+  Tasten C bis H den Ton und R den Radierer; nochmal drücken wechselt z. B. von E zu E♭.
+  Langes Drücken oder Rechtsklick übernimmt den Ton eines Kästchens
+- Die Seitenspalte lässt sich einklappen („‹“), dann wird die Partitur größer
 - Kästchen antippen oder darüberwischen, fertige Begleitmuster über das
   Instrument links, Rückgängig/Wiederholen (Strg+Z / Strg+Y)
 - Punkt-, Schwebe- und Bewegungsklang mit Anschlag und Stopp: Bei Schwebe- und
