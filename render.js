@@ -200,6 +200,13 @@ window.PG = window.PG || {};
     return meiste > 2 ? 1.5 : meiste > 1 ? 1.2 : 1;
   }
 
+  // Viele Stimmen werden flacher gezeichnet, damit eine Zeile der Partitur noch ganz auf die Tafel passt.
+  function stimmenhoehe(lied, stimmen, textzeilen) {
+    const platz = 40 - 2.5 * Math.max(0, textzeilen - 1); // cqw bei Bildformat 16:9, neben Titel, Marken und Text
+    const summe = stimmen.reduce(function (n, s) { return n + zeilenhoehe(lied, s); }, 0);
+    return Math.min(4.7, platz / summe).toFixed(2) + "cqw";
+  }
+
   function tonkasten(wert, lied, opt) {
     const toene = M.toeneVon(wert).map(function (note) {
       const farbe = PG.BOOMWHACKER_FARBEN[note];
@@ -323,6 +330,10 @@ window.PG = window.PG || {};
     }
     kopf.appendChild(el("span", "taktart", lied.taktart + "-Takt"));
 
+    const textzeilen = Math.max.apply(null, [0].concat(systeme.map(function (s) {
+      return Math.max.apply(null, s.takte.map(function (t) { return t.gruppe.texte.length; }));
+    })));
+    container.style.setProperty("--stimme", stimmenhoehe(lied, stimmen, textzeilen));
     container.classList.toggle("grau", !!opt.grau);
     container.replaceChildren(kopf);
     systeme.forEach(function (s, i) {

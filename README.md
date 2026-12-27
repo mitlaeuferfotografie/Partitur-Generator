@@ -39,12 +39,14 @@ mit Stimmen, Abschnitten und Einstellungen.
   Start ein. Hängt das Video länger als 5 Sekunden, endet das Mithören
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
   mehreren Textstrophen und freiem Ablauf; Taktarten 2/4, 3/4, 4/4, Auftakt
-- Bis zu 3 Stimmen aus 29 Instrumenten mit eigenen SVG-Symbolen
+- Bis zu 10 Stimmen aus 29 Instrumenten mit eigenen SVG-Symbolen
 - **Instrumente mit Tönen:** Boomwhacker, Metallophon, Xylophon, Glockenspiel,
   Klangbausteine, Bassstäbe und Keyboard tragen Tonnamen in Boomwhacker-Farben
 - **Akkordstimmen:** schreibt Grundton, Terz, Quinte, Grundton + Quinte oder den
   ganzen Akkord für alle Instrumente mit Tönen, im bisherigen oder einem neuen Rhythmus. Die Akkorde kommen
-  aus dem Import oder werden aus den Grundtönen erraten und lassen sich ändern
+  aus dem Import, sonst sucht die App sie selbst: Steht in der ersten Tonstimme eine
+  Melodie, bestimmt sie daraus die Tonart und je Takt einen passenden Begleitakkord;
+  stehen dort Grundtöne, ergeben diese die Akkorde. Alles lässt sich ändern
 - **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
   wird erkannt und lässt sich unter „Bearbeiten“ → „Einstellungen“ festlegen
 - Beim Eintragen erklingt der Ton (abschaltbar unter „Einstellungen“). Am PC wählen die

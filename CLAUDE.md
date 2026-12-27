@@ -16,6 +16,9 @@
 - Abschnitt 3 der Notiz („Keine laufende Markierung / kein Abspielen“) hat die
   Lehrkraft am 27.12.2026 aufgehoben: Sie wünscht die Mitspiel-Animation. Die
   Partitur-Ansicht selbst bleibt ohne Markierung.
+- Statt höchstens 3 Stimmen (Notiz, Abschnitte 3 und „Vorschläge“) sind seit dem
+  27.12.2026 auf Wunsch der Lehrkraft bis zu 10 erlaubt. Eine Partiturzeile muss
+  trotzdem ganz auf eine 16:9-Tafel passen (`stimmenhoehe` in `render.js`).
 - Partitur-Maße nur in `cqw` angeben, damit Bildschirm, Tafel und Druck gleich
   aussehen. Etwa 4 Takte pro Zeile (Lesbarkeit hinten im Raum).
 - Auf `mitlaeuferfotografie.github.io` steht die App im eigenen Abschnitt

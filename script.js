@@ -290,7 +290,7 @@
   $("lied-tonname").addEventListener("change", function () { lied.tonnameAnzeigen = this.checked; fertig(); });
   $("lied-neue-zeile").addEventListener("change", function () { lied.abschnittNeueZeile = this.checked; fertig(); });
   $("btn-stimme-neu").addEventListener("click", function () {
-    const frei = ["klanghoelzer", "triangel", "boomwhacker"].find(function (id) {
+    const frei = ["klanghoelzer", "triangel", "boomwhacker"].concat(PG.INSTRUMENTE.map(function (i) { return i.id; })).find(function (id) {
       return !lied.stimmen.some(function (s) { return s.instrument === id; });
     });
     M.stimmeHinzufuegen(lied, frei || "boomwhacker");
@@ -713,6 +713,45 @@
 
   const stimmenDialog = $("dialog-akkorde");
 
+  // Eine Zeile je Stimme: Instrument und Töne. rolle: Vorschlag oder undefined
+  function akkordeReihe(platz, rolle) {
+    const s = lied.stimmen[platz];
+    const wahl = el("select");
+    wahl.dataset.platz = platz;
+    wahl.setAttribute("aria-label", "Töne der " + (platz + 1) + ". Stimme");
+    wahl.add(new Option(s ? "bleibt so" : "keine", ""));
+    PG.Harmonie.ROLLEN.forEach(function (name, i) { wahl.add(new Option(name, i)); });
+    if (s && !M.hatToene(s)) wahl.disabled = true;
+    if (rolle !== undefined) wahl.value = rolle;
+    const e = el("div", "akkorde-stimme");
+    const links = el("label", "feld", (platz + 1) + ". " + (s ? "Stimme" : "neue Stimme"));
+    const instrument = el("select");
+    instrument.dataset.instrument = platz;
+    if (s) {
+      instrument.add(new Option(s.name, s.instrument));
+      instrument.disabled = true;
+    } else {
+      PG.INSTRUMENTE.filter(function (i) { return i.melodisch; }).forEach(function (i) { instrument.add(new Option(i.name, i.id)); });
+      // Übliche Aufgabe des Instruments vorschlagen: Bass spielt Grundtöne, Keyboard ganze Akkorde.
+      instrument.addEventListener("input", function () {
+        const ueblich = { klangstaebe_holz: 0, keyboard: 4 }[instrument.value];
+        if (ueblich !== undefined) wahl.value = ueblich;
+        else if (wahl.value === "") wahl.value = 1;
+      });
+    }
+    links.appendChild(instrument);
+    const rechts = el("div", "feld");
+    rechts.appendChild(wahl);
+    e.append(links, rechts);
+    $("akkorde-stimmen").appendChild(e);
+    $("btn-akkorde-mehr").hidden = platz + 1 >= PG.MAX_STIMMEN;
+  }
+  $("btn-akkorde-mehr").addEventListener("click", function () {
+    akkordeReihe($("akkorde-stimmen").children.length, 0);
+    $("akkorde-stimmen").lastChild.querySelector("select").focus();
+    akkordeVorschau();
+  });
+
   function akkordeOeffnen() {
     const H = PG.Harmonie, tonart = H.tonartVon(lied);
     $("akkorde-tonart").textContent = H.TONARTEN[tonart];
@@ -732,44 +771,21 @@
     const gefuellt = function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); };
     const vergeben = new Set(lied.stimmen.filter(gefuellt).map(function (s) { return H.ROLLEN.indexOf(s.name); }));
     const erste = lied.stimmen.find(M.hatToene);
-    if (erste && gefuellt(erste) && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // meist die Grundtöne
-    const reihen = [];
-    for (let platz = 0; platz < PG.MAX_STIMMEN; platz++) {
-      const s = lied.stimmen[platz];
-      const wahl = el("select");
-      wahl.dataset.platz = platz;
-      wahl.setAttribute("aria-label", "Töne der " + (platz + 1) + ". Stimme");
-      wahl.add(new Option(s ? "bleibt so" : "keine", ""));
-      H.ROLLEN.forEach(function (name, i) { wahl.add(new Option(name, i)); });
-      if (s && !M.hatToene(s)) wahl.disabled = true;
-      if (!s || (M.hatToene(s) && !gefuellt(s))) {
-        const rolle = [0, 1, 2].find(function (r) { return !vergeben.has(r); });
-        if (rolle !== undefined) { wahl.value = rolle; vergeben.add(rolle); }
-      }
-      const e = el("div", "akkorde-stimme");
-      const links = el("label", "feld", (platz + 1) + ". " + (s ? "Stimme" : "neue Stimme"));
-      const instrument = el("select");
-      instrument.dataset.instrument = platz;
-      if (s) {
-        instrument.add(new Option(s.name, s.instrument));
-        instrument.disabled = true;
-      } else {
-        PG.INSTRUMENTE.filter(function (i) { return i.melodisch; }).forEach(function (i) { instrument.add(new Option(i.name, i.id)); });
-        // Übliche Aufgabe des Instruments vorschlagen: Bass spielt Grundtöne, Keyboard ganze Akkorde.
-        instrument.addEventListener("input", function () {
-          const rolle = { klangstaebe_holz: 0, keyboard: 4 }[instrument.value];
-          if (rolle !== undefined) wahl.value = rolle;
-          else if (wahl.value === "") wahl.value = 1;
-        });
-      }
-      links.appendChild(instrument);
-      const rechts = el("div", "feld");
-      rechts.appendChild(wahl);
-      e.append(links, rechts);
-      reihen.push(e);
+    const melodie = H.istMelodie(lied);
+    if (erste && gefuellt(erste) && !melodie && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // spielt schon die Grundtöne
+    const naechste = function () {
+      const rolle = [0, 1, 2].find(function (r) { return !vergeben.has(r); });
+      vergeben.add(rolle);
+      return rolle;
+    };
+    $("akkorde-stimmen").replaceChildren();
+    lied.stimmen.forEach(function (s, platz) { akkordeReihe(platz, M.hatToene(s) && !gefuellt(s) ? naechste() : undefined); });
+    for (let platz = lied.stimmen.length; platz < PG.MAX_STIMMEN; platz++) {
+      const rolle = naechste();
+      if (rolle === undefined) break;
+      akkordeReihe(platz, rolle);
     }
-    $("akkorde-stimmen").replaceChildren.apply($("akkorde-stimmen"), reihen);
-    $("akkorde-rhythmus").value = "bisher";
+    $("akkorde-rhythmus").value = melodie ? "eins" : "bisher"; // im Rhythmus der Melodie wären Begleittöne zu unruhig
     stimmenDialog.returnValue = "";
     akkordeVorschau();
     stimmenDialog.showModal();

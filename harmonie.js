@@ -58,6 +58,7 @@ window.PG = window.PG || {};
       });
     });
     if (folge.length) return tonartAus(folge);
+    if (istMelodie(lied)) return tonartDerMelodie(lied);
     // Ohne Akkorde zählen die Töne der ersten Tonstimme als Grundtöne.
     const s = lied.stimmen.find(M.hatToene);
     if (s) M.zeitachse(lied).forEach(function (e) {
@@ -67,6 +68,114 @@ window.PG = window.PG || {};
       });
     });
     return tonartAus(folge);
+  }
+
+  // --- Melodie ---------------------------------------------------------------------
+  // Steht in der ersten Tonstimme eine Melodie, sind ihre Töne keine Grundtöne: Ein E
+  // in C-Dur gehört meist zum C-Akkord und nicht zu E-Dur.
+
+  // Töne eines Bausteins als [{ schlag, ton (0–11), dauer }]; der tiefste Ton eines Kästchens zählt.
+  function linie(b, stimme) {
+    const noten = [];
+    b.zellen[stimme.id].forEach(function (z, i) {
+      const toene = PG.Model.toeneVon(z);
+      if (toene.length) noten.push({ schlag: i, ton: PG.NOTENREIHE.indexOf(toene[0]) % 12, dauer: 1 });
+      else if (noten.length && !z.stopp) noten[noten.length - 1].dauer += 1;
+    });
+    return noten;
+  }
+
+  // Begleitstimmen wechseln den Ton höchstens zur Taktmitte. Wechselt er innerhalb eines halben
+  // Taktes (3/4 und 2/4: eines Taktes), ist es eine Melodie, außer die Töne folgen den Akkorden.
+  function istMelodie(lied) {
+    const M = PG.Model, s = lied.stimmen.find(M.hatToene), vpt = M.viertelProTakt(lied.taktart);
+    const feld = vpt === 4 ? 2 : vpt;
+    let bewegt = false, grundtoene = 0, alle = 0;
+    if (s) lied.bausteine.forEach(function (b) {
+      const fest = gespeichert(lied, b);
+      linie(b, s).forEach(function (n, i, noten) {
+        const davor = noten[i - 1];
+        if (davor && davor.ton !== n.ton && Math.floor(davor.schlag / feld) === Math.floor(n.schlag / feld)) bewegt = true;
+        alle += 1;
+        if (fest[n.schlag] && fest[n.schlag].grund === n.ton) grundtoene += 1;
+      });
+    });
+    return bewegt && grundtoene < alle * 0.8;
+  }
+
+  // Wie gut ein Ton in Dur und Moll passt, ab dem Grundton (nach Temperley)
+  const PROFIL_DUR = [5, 2, 3.5, 2, 4.5, 4, 2, 4.5, 2, 3.5, 1.5, 4];
+  const PROFIL_MOLL = [5, 2, 3.5, 4.5, 2, 4, 2, 4.5, 3.5, 2, 1.5, 4];
+
+  function tonartDerMelodie(lied) {
+    const M = PG.Model, s = lied.stimmen.find(M.hatToene);
+    const noten = M.zeitachse(lied).flatMap(function (e) { return linie(e.baustein, s); });
+    if (!noten.length) return 0;
+    const letzter = noten[noten.length - 1].ton, erster = noten[0].ton;
+    let beste = 0, wert = -Infinity, alle = 0;
+    noten.forEach(function (n) { alle += Math.min(n.dauer, 4); });
+    TONARTEN.forEach(function (_, t) {
+      const profil = t < 12 ? PROFIL_DUR : PROFIL_MOLL;
+      let p = 0;
+      noten.forEach(function (n) { p += profil[(n.ton - t % 12 + 12) % 12] * Math.min(n.dauer, 4) / alle; });
+      if (letzter === t % 12) p += 0.7; // Lieder enden fast immer auf dem Grundton
+      if ([0, t < 12 ? 4 : 3, 7].includes((erster - t % 12 + 12) % 12)) p += 0.15;
+      if (p > wert + 1e-9) { wert = p; beste = t; }
+    });
+    return beste;
+  }
+
+  // Akkorde zum Begleiten: Abstand zum Grundton, Art, Vorliebe. Die drei Hauptakkorde zuerst.
+  const BEGLEITUNG_DUR = [[0, "", 0.5], [5, "", 0.3], [7, "", 0.4], [9, "m", -0.5], [2, "m", -0.7]];
+  const BEGLEITUNG_MOLL = [[0, "m", 0.5], [5, "m", 0.3], [7, "", 0.4], [3, "", 0], [8, "", -0.2], [10, "", 0]];
+
+  // Sucht zu jedem halben Takt einen Akkord, der die Melodietöne trägt, und wechselt dabei möglichst
+  // nur zum Taktanfang. Beginn und Schluss stehen gern auf dem Grundakkord.
+  function begleiten(lied, b, stimme, tonart) {
+    const vpt = PG.Model.viertelProTakt(lied.taktart), feld = vpt === 4 ? 2 : vpt;
+    const auswahl = (tonart < 12 ? BEGLEITUNG_DUR : BEGLEITUNG_MOLL).map(function (a) {
+      return { grund: (tonart + a[0]) % 12, zusatz: a[1], toene: DREIKLANG[a[1]], stufe: a[0], vorliebe: a[2] };
+    });
+    const noten = linie(b, stimme), felder = Math.ceil(b.laengeViertel / feld);
+    let wege = auswahl.map(function (a) { return { wert: a.stufe ? 0 : 1.2, folge: [] }; });
+    for (let f = 0; f < felder; f++) {
+      const hier = noten.filter(function (n) { return n.schlag < (f + 1) * feld && n.schlag + n.dauer > f * feld; });
+      const imTakt = (f * feld) % vpt > 0;
+      wege = auswahl.map(function (a, k) {
+        let passt = hier.length ? a.vorliebe : 0;
+        hier.forEach(function (n) {
+          const ort = Math.max(0, n.schlag - f * feld);
+          const gewicht = (ort === 0 ? 1.4 : 1) * (n.schlag < f * feld ? 0.5 : 1);
+          const abstand = (n.ton - a.grund + 12) % 12;
+          // Über der Dominante klingt auch die Septime gut (F über G in C-Dur).
+          passt += gewicht * (a.toene.includes(abstand) ? 1 : a.stufe === 7 && abstand === 10 ? 0.6 : -1);
+        });
+        if (f === felder - 1 && !a.stufe) passt += 1.5;
+        let bester = null;
+        wege.forEach(function (w, v) {
+          if (!f && v !== k) return;
+          const p = w.wert - (v === k ? 0 : imTakt ? 1.3 : hier.length ? 0 : 0.6) + (f && auswahl[v].stufe === 7 && !a.stufe ? 0.3 : 0);
+          if (!bester || p > bester.p) bester = { p: p, w: w };
+        });
+        return { wert: bester.p + passt, folge: bester.w.folge.concat(a) };
+      });
+    }
+    const sieger = wege.reduce(function (x, y) { return y.wert > x.wert + 1e-9 ? y : x; });
+    return Array.from({ length: b.laengeViertel }, function (_, i) { return sieger.folge[Math.floor(i / feld)]; });
+  }
+
+  // Schon festgelegte Akkorde gelten weiter, solange sie zu den Tönen des Taktes passen.
+  function akkordeDerMelodie(lied, b, tonart) {
+    const stimme = lied.stimmen.find(PG.Model.hatToene), vpt = PG.Model.viertelProTakt(lied.taktart);
+    const noten = linie(b, stimme), fest = gespeichert(lied, b);
+    if (!noten.length) return fest.length ? fest : Array(b.laengeViertel).fill(null);
+    const neu = begleiten(lied, b, stimme, tonart);
+    if (!b.akkorde) return neu;
+    return neu.map(function (a, i) {
+      const takt = Math.floor(i / vpt), hier = noten.filter(function (n) { return Math.floor(n.schlag / vpt) === takt; });
+      const traegt = !hier.length || hier.some(function (n) { const f = fest[n.schlag]; return !f || f.toene.some(function (t) { return (f.grund + t) % 12 === n.ton; }); });
+      return traegt ? fest[i] || null : a;
+    });
   }
 
   // --- Tonnamen ------------------------------------------------------------------
@@ -156,6 +265,7 @@ window.PG = window.PG || {};
   // Akkorde eines Bausteins je Schlag. Wurde die erste Tonstimme danach von
   // Hand geändert, gilt für diese Schläge der aus den Tönen erratene Akkord.
   function akkordeVon(lied, b, tonart) {
+    if (istMelodie(lied)) return akkordeDerMelodie(lied, b, tonart);
     const stimmen = lied.stimmen.filter(PG.Model.hatToene);
     const fest = gespeichert(lied, b);
     let erraten = null;
@@ -268,5 +378,5 @@ window.PG = window.PG || {};
     M.syncZellen(lied);
   }
 
-  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
+  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, istMelodie, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
 })();

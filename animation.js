@@ -273,7 +273,12 @@ window.PG = window.PG || {};
     s.bahnen.forEach(function (bahn, i) {
       const x = links + (i + 0.5) * breite, y = linie + tonH * 0.5 + H * 0.05;
       const h = H * 0.055;
-      if (bahn.bild) schreibe(c, bahn.name.length > 13 ? bahn.name.slice(0, 12) + "…" : bahn.name, x, y, Math.min(H * 0.026, breite * 0.15), "#fff");
+      if (bahn.bild) {
+        const name = bahn.name.length > 13 ? bahn.name.slice(0, 12) + "…" : bahn.name;
+        const groesse = Math.min(H * 0.026, breite * 0.15);
+        c.font = "500 " + groesse + "px " + SCHRIFT;
+        schreibe(c, name, x, y, groesse * Math.min(1, breite * 0.92 / c.measureText(name).width), "#fff");
+      }
       else {
         rund(c, x - tonB * 0.4, y - h / 2, tonB * 0.8, h, h * 0.3);
         c.fillStyle = bahn.farbe;

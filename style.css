@@ -258,6 +258,7 @@ button.instrument:hover { background: var(--flaeche); }
 .akkorde-bausteine textarea { font-family: ui-monospace, Consolas, monospace; font-size: 15px; line-height: 1.5; resize: vertical; }
 .warnung { color: #b42318; }
 .akkorde-stimme { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+#btn-akkorde-mehr { margin-bottom: 14px; }
 .akkorde-reihe { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin-top: 6px; }
 
 /* --- Tafel --- */

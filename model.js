@@ -7,7 +7,7 @@ window.PG = window.PG || {};
   const PG = window.PG;
 
   PG.VIERTEL_PRO_TAKT = { "2/4": 2, "3/4": 3, "4/4": 4 };
-  PG.MAX_STIMMEN = 3;
+  PG.MAX_STIMMEN = 10;
   PG.MAX_TAKTE = 64;
   PG.TYPEN = ["Intro", "Strophe", "Refrain", "Zwischenteil", "Outro"];
 
