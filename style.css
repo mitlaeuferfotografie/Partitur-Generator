@@ -256,6 +256,8 @@ body.tafel #partitur * { cursor: default; pointer-events: none; }
 /* --- Aus Musikdatei --- */
 
 #musik-datei, #musik-balken { width: 100%; margin-bottom: 10px; }
+.musik-schritte { margin: 0 0 12px; padding-left: 22px; line-height: 1.6; }
+#musik-mithoeren small { display: block; margin: 10px 0; color: var(--leise); }
 #musik-balken { height: 14px; accent-color: var(--akzent); }
 .musik-werkzeug { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 10px 0; }
 .musik-werkzeug select, .musik-eingabe input { min-height: 38px; padding: 4px 8px; border: 1px solid var(--rand); border-radius: 8px; }

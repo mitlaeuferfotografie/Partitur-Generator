@@ -528,10 +528,10 @@
     $("import-transponieren").add(new Option(i === 0 ? "wie im Original" : (i > 0 ? "+" : "−") + Math.abs(i) + (Math.abs(i) === 1 ? " Halbton" : " Halbtöne"), i, i === 0, i === 0));
   }
 
-  let importMusik = null; // { datei, zeiten }: kommt aus „Aus Musikdatei“ und hält die Animation synchron
+  let importMusik = null; // { datei, zeiten }: kommt aus der Musikerkennung (ohne datei: mitgehört) und hält die Animation synchron
 
   function importOeffnen(musik) {
-    importMusik = musik && musik.datei ? musik : null;
+    importMusik = musik && musik.zeiten ? musik : null;
     if (importMusik) {
       $("import-text").value = musik.text;
       $("import-titel").value = musik.titel;
@@ -598,10 +598,10 @@
     if (dialog.returnValue !== "ok") return;
     const neu = importErgebnis().lied;
     if (importMusik && importMusik.zeiten.length > 1) {
-      Object.assign(neu.animation, { quelle: "datei", dateiname: importMusik.datei.name },
+      Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name } : { quelle: "youtube", mitgehoert: true },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
       if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
-      PG.Animation.musikMerken(importMusik.datei);
+      if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
     }
     ersetzen(neu, "Partitur erstellt.", true);
     $("import-text").value = "";

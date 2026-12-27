@@ -1,4 +1,4 @@
-// Dialog „Aus Musikdatei“: Erkanntes anhören, korrigieren und als Lied übernehmen.
+// Dialog „Aus Musikdatei“ und „Mithören“: Erkanntes anhören, korrigieren und als Lied übernehmen.
 window.PG = window.PG || {};
 
 (function () {
@@ -9,7 +9,7 @@ window.PG = window.PG || {};
   const $ = function (id) { return document.getElementById(id); };
   const dialog = $("dialog-musik");
 
-  let datei = null, klangbild = null, audio = null, optionen = null;
+  let datei = null, name = "", klangbild = null, audio = null, optionen = null;
   let ergebnis = null; // { bpm, taktart, takte: [{zeit, text}], teile: [{start, laenge, art, typ}], ende }
   let ton = null, woerter = null; // ton: Aufnahme in 22050 Hz, woerter: [{ text, zeit }]
   let von = 0, bis = 0, gewaehlt = 0, bild = 0, aktiv = -1, geklickt = 0, lauf = 0;
@@ -19,30 +19,151 @@ window.PG = window.PG || {};
   // --- Erkennen ----------------------------------------------------------------
 
   async function laden(neu) {
-    const nummer = ++lauf;
     aufraeumen();
     datei = neu;
+    name = "„" + datei.name + "“";
+    await erkennen(function () { return A.dekodieren(neu); }, neu);
+  }
+
+  // tonHolen: liefert die Aufnahme als Mono-Ton; klang: Datei zum Anhören, sonst wird sie aus dem Ton gebaut
+  async function erkennen(tonHolen, klang) {
+    const nummer = ++lauf;
     $("musik-ergebnis").hidden = true;
     $("musik-ok").disabled = true;
     $("musik-korrektur").open = false;
     $("musik-balken").hidden = false;
     $("musik-balken").value = 0;
-    status("Ich höre mir „" + datei.name + "“ an …");
+    status("Ich werte " + name + " aus …");
     try {
-      const toene = await A.dekodieren(datei);
+      const toene = await tonHolen();
       const m = await A.merkmale(toene, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
       if (nummer !== lauf) return;
       klangbild = m;
       ton = toene;
       optionen = { tempoFaktor: 1, taktart: 0, versatz: 0 };
       auswerten();
-      audio = new Audio(URL.createObjectURL(datei));
+      audio = new Audio(URL.createObjectURL(klang || alsWav(toene)));
       $("musik-ergebnis").hidden = false;
     } catch (fehler) {
       if (nummer !== lauf) return;
-      status(fehler.message || "Diese Datei konnte nicht gelesen werden.");
+      status(fehler.message || "Diese Aufnahme konnte nicht ausgewertet werden.");
     }
     $("musik-balken").hidden = true;
+  }
+
+  // --- Mithören: Ton eines anderen Browser-Tabs ----------------------------------------
+
+  // Nur Chrome und Edge am Computer geben den Ton eines Tabs weiter.
+  const KANN_MITHOEREN = "CaptureController" in window && !!navigator.mediaDevices && !!navigator.mediaDevices.getDisplayMedia && !!window.AudioWorkletNode;
+  const LEISE = 0.0005, STILLE = 5, HOECHSTENS = 900; // Pegel; Sekunden Stille bis zum Ende; längste Aufnahme
+  const SEITENTITEL = document.title;
+
+  // Läuft im Audio-Thread, damit im Hintergrund-Tab nichts verloren geht.
+  const LAUSCHER = "registerProcessor('lauscher', class extends AudioWorkletProcessor {" +
+    "constructor() { super(); this.stueck = new Float32Array(2048); this.n = 0; }" +
+    "process(eingang) { const k = eingang[0]; for (let i = 0; i < 128; i++) { let x = 0; for (const c of k) x += c[i] / k.length;" +
+    "this.stueck[this.n++] = x; if (this.n === 2048) { this.port.postMessage(this.stueck); this.n = 0; } } return true; } });";
+
+  let mithoeren = null; // { strom, ctx, stuecke, laenge, still, fertig() } solange die App zuhört
+
+  async function mithoerenStarten() {
+    aufraeumen();
+    const nummer = ++lauf;
+    datei = null;
+    name = "das mitgehörte Lied";
+    $("musik-ergebnis").hidden = true;
+    $("musik-ok").disabled = true;
+    $("musik-tab").disabled = true;
+    const ctx = new AudioContext({ sampleRate: A.RATE });
+    let strom = null;
+    try {
+      strom = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: 1 },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+        selfBrowserSurface: "exclude", monitorTypeSurfaces: "exclude", systemAudio: "exclude", surfaceSwitching: "exclude"
+      });
+      if (!strom.getAudioTracks().length) throw new Error("Der Ton wurde nicht freigegeben. Wähle einen Browser-Tab (kein Fenster) und schalte unten „Tab-Audio“ ein.");
+      const modul = URL.createObjectURL(new Blob([LAUSCHER], { type: "text/javascript" }));
+      await ctx.audioWorklet.addModule(modul).finally(function () { URL.revokeObjectURL(modul); });
+      await ctx.resume();
+      if (nummer !== lauf) throw new Error("");
+    } catch (fehler) {
+      if (strom) strom.getTracks().forEach(function (t) { t.stop(); });
+      ctx.close();
+      if (nummer !== lauf) return;
+      $("musik-tab").disabled = false;
+      status(fehler.name === "NotAllowedError" ? "Es wurde kein Tab ausgewählt." : fehler.message || "Mithören ist hier nicht möglich.");
+      return;
+    }
+    const m = mithoeren = { strom: strom, ctx: ctx, stuecke: [], laenge: 0, still: 0 };
+    const lauscher = new AudioWorkletNode(ctx, "lauscher");
+    ctx.createMediaStreamSource(new MediaStream(strom.getAudioTracks())).connect(lauscher);
+    lauscher.connect(ctx.destination); // gibt selbst nur Stille aus, wird aber so in Gang gehalten
+    lauscher.port.onmessage = function (e) { if (mithoeren === m) hinhoeren(m, e.data); };
+    strom.getTracks().forEach(function (t) { t.addEventListener("ended", function () { if (mithoeren === m) mithoerenBeenden(); }); });
+    $("musik-tab").disabled = false;
+    $("musik-tab").textContent = "Fertig gehört";
+    status("Ich bin bereit. Spiel das Lied jetzt im anderen Tab von Anfang an ab.");
+    document.title = "● Bereit zum Mithören";
+  }
+
+  function hinhoeren(m, stueck) {
+    let spitze = 0;
+    for (let i = 0; i < stueck.length; i++) spitze = Math.max(spitze, Math.abs(stueck[i]));
+    if (!m.laenge && spitze < LEISE) return; // Das Lied hat noch nicht begonnen.
+    m.stuecke.push(stueck);
+    m.laenge += stueck.length;
+    m.still = spitze < LEISE ? m.still + stueck.length : 0;
+    const sekunden = Math.floor(m.laenge / A.RATE), zeit = Math.floor(sekunden / 60) + ":" + String(sekunden % 60).padStart(2, "0");
+    $("musik-balken").hidden = false;
+    $("musik-balken").value = Math.min(1, spitze);
+    const text = "Ich höre zu … " + zeit + ". Lass das Lied bis zum Ende laufen.";
+    if ($("musik-status").textContent !== text) {
+      status(text);
+      document.title = "● " + zeit + " Ich höre zu";
+    }
+    if (m.still > STILLE * A.RATE || sekunden >= HOECHSTENS) mithoerenBeenden();
+  }
+
+  function mithoerenAus() {
+    if (mithoeren) {
+      mithoeren.strom.getTracks().forEach(function (t) { t.stop(); });
+      mithoeren.ctx.close();
+    }
+    mithoeren = null;
+    $("musik-tab").textContent = "Tab auswählen";
+    $("musik-tab").disabled = false;
+    document.title = SEITENTITEL;
+  }
+
+  function mithoerenBeenden() {
+    const m = mithoeren;
+    mithoerenAus();
+    $("musik-balken").hidden = true;
+    if (!m.laenge) { status("Aus diesem Tab kam kein Ton. Prüfe, ob „Tab-Audio“ eingeschaltet und das Video nicht stumm ist."); return; }
+    const roh = new Float32Array(m.laenge);
+    let n = 0, spitze = 0;
+    m.stuecke.forEach(function (s) { roh.set(s, n); n += s.length; });
+    // Sekunde 0 ist der erste hörbare Ton, damit das Video später zur Animation passt.
+    const anfang = roh.findIndex(function (x) { return Math.abs(x) >= LEISE; });
+    const lied = roh.subarray(anfang, roh.length - Math.max(0, m.still - A.RATE));
+    if (lied.length < 10 * A.RATE) { status("Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
+    for (let i = 0; i < lied.length; i++) spitze = Math.max(spitze, Math.abs(lied[i]));
+    for (let i = 0; i < lied.length; i++) lied[i] *= 0.9 / spitze; // leise abgespielte Videos ausgleichen
+    erkennen(function () { return lied; }).then(function () {
+      if (ergebnis && document.hidden) document.title = "✓ Fertig gehört";
+    });
+  }
+
+  function alsWav(x) {
+    const kopf = new DataView(new ArrayBuffer(44)), werte = new Int16Array(x.length);
+    for (let i = 0; i < x.length; i++) werte[i] = Math.max(-1, Math.min(1, x[i])) * 32767;
+    const text = function (ort, t) { for (let i = 0; i < 4; i++) kopf.setUint8(ort + i, t.charCodeAt(i)); };
+    text(0, "RIFF"); kopf.setUint32(4, 36 + werte.byteLength, true); text(8, "WAVE"); text(12, "fmt ");
+    kopf.setUint32(16, 16, true); kopf.setUint16(20, 1, true); kopf.setUint16(22, 1, true);
+    kopf.setUint32(24, A.RATE, true); kopf.setUint32(28, A.RATE * 2, true); kopf.setUint16(32, 2, true); kopf.setUint16(34, 16, true);
+    text(36, "data"); kopf.setUint32(40, werte.byteLength, true);
+    return new Blob([kopf, werte], { type: "audio/wav" });
   }
 
   function auswerten() {
@@ -196,7 +317,7 @@ window.PG = window.PG || {};
     $("musik-tempo").textContent = Math.round(ergebnis.bpm) + " Schläge pro Minute";
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
-    status("„" + datei.name + "“: " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
+    status((datei ? name : "Mitgehört") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
     $("musik-ok").disabled = false;
     aktiv = -1;
     auswahlZeigen();
@@ -350,6 +471,7 @@ window.PG = window.PG || {};
   }
 
   function aufraeumen() {
+    mithoerenAus();
     cancelAnimationFrame(bild);
     if (audio) {
       audio.pause();
@@ -363,18 +485,27 @@ window.PG = window.PG || {};
     ergebnis = null;
   }
 
-  function oeffnen() {
+  function oeffnen(mit) {
     dialog.returnValue = "";
+    $("musik-titel").textContent = mit ? "Mithören" : "Aus Musikdatei";
+    $("musik-datei").hidden = mit;
+    $("musik-mithoeren").hidden = !mit;
     $("musik-datei").value = "";
     $("musik-ergebnis").hidden = true;
     $("musik-balken").hidden = true;
     $("musik-ok").disabled = true;
-    status("Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
+    status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
     textServerSuchen();
   }
 
-  ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", oeffnen); });
+  ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", function () { oeffnen(false); }); });
+  ["btn-mithoeren", "start-mithoeren"].forEach(function (id) {
+    $(id).hidden = !KANN_MITHOEREN;
+    $(id).addEventListener("click", function () { oeffnen(true); });
+  });
+  $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && !mithoeren) document.title = SEITENTITEL; });
   $("musik-datei").addEventListener("change", function () { if (this.files[0]) laden(this.files[0]); });
   $("musik-spielen").addEventListener("click", function () { spielen(audio.paused); });
   $("musik-halb").addEventListener("click", function () { neuAuswerten({ tempoFaktor: optionen.tempoFaktor / 2, versatz: 0 }); });
@@ -407,7 +538,7 @@ window.PG = window.PG || {};
       const zeiten = ergebnis.takte.slice(von, bis + 1).map(function (t) { return t.zeit; });
       const gesetzt = woerterMitSchlag();
       PG.App.importOeffnen({
-        text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
+        text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: !datei ? "" : datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
         datei: datei, zeiten: zeiten,
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });

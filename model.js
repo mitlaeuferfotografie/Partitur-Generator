@@ -221,7 +221,7 @@ window.PG = window.PG || {};
       ablauf: [],
       // quelle: metronom | datei | youtube; start: Sekunde, in der Takt 1 beginnt;
       // anker: Zeiten aller Taktanfänge, falls das Tempo der Musik schwankt
-      animation: { quelle: "metronom", youtube: "", dateiname: "", bpm: 100, start: 0, anker: null }
+      animation: { quelle: "metronom", youtube: "", mitgehoert: false, dateiname: "", bpm: 100, start: 0, anker: null }
     };
   }
 
@@ -444,6 +444,7 @@ window.PG = window.PG || {};
       const ziel = lied.animation;
       if (["metronom", "datei", "youtube"].includes(a.quelle)) ziel.quelle = a.quelle;
       if (/^[\w-]{11}$/.test(a.youtube)) ziel.youtube = a.youtube;
+      ziel.mitgehoert = a.mitgehoert === true; // Tempo und Start stammen vom Mithören, der Link fehlt noch
       ziel.dateiname = String(a.dateiname || "");
       ziel.bpm = begrenze(Number(a.bpm) || 100, 30, 300);
       ziel.start = Number(a.start) || 0;

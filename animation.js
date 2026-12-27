@@ -631,7 +631,8 @@ window.PG = window.PG || {};
       return quelleSetzen(metronomQuelle());
     }
     if (art === "datei" && musikdatei && musikdatei.name === anim.dateiname) return dateiLaden(musikdatei);
-    status(art === "datei" ? "Wähle eine Musikdatei von deinem Computer. Sie wird nicht hochgeladen." : "Füge einen YouTube-Link ein.");
+    status(art === "datei" ? "Wähle eine Musikdatei von deinem Computer. Sie wird nicht hochgeladen."
+      : anim.mitgehoert ? "Füge den Link zu dem Video ein, das du mitgehört hast. Tempo und Start sind schon bekannt." : "Füge einen YouTube-Link ein.");
     if (art === "youtube" && anim.youtube) $("anim-youtube").value = "https://youtu.be/" + anim.youtube;
     return quelleSetzen(null);
   }
@@ -888,13 +889,14 @@ window.PG = window.PG || {};
   $("anim-youtube-laden").addEventListener("click", function () {
     const id = youtubeId($("anim-youtube").value);
     if (!id) { status("Das ist kein YouTube-Link."); return; }
-    const bekannt = anim.youtube === id;
+    const gehoert = anim.mitgehoert, bekannt = gehoert || anim.youtube === id;
     if (!bekannt) anim.anker = null;
     anim.youtube = id;
+    anim.mitgehoert = false;
     merken();
     status("Video wird geladen …");
     quelleSetzen(youtubeQuelle(id)).then(function () {
-      if (quelle) status(bekannt ? "Video geladen, Tempo und Start sind noch bekannt." : "Video geladen. Jetzt „Im Takt tippen“.");
+      if (quelle) status(gehoert ? "Video geladen. Passt es nicht genau, ändere „Takt 1 bei Sekunde“ oder nimm „Töne früher“ und „Töne später“." : bekannt ? "Video geladen, Tempo und Start sind noch bekannt." : "Video geladen. Jetzt „Im Takt tippen“.");
     });
   });
   $("anim-bpm").addEventListener("change", function () {

@@ -48,7 +48,14 @@ window.PG = window.PG || {};
     };
   }
 
-  function pause() { return new Promise(function (r) { setTimeout(r); }); }
+  // Gibt der Oberfläche kurz Zeit. Kein setTimeout: Das bremst der Browser in Hintergrund-Tabs stark.
+  function pause() {
+    return new Promise(function (r) {
+      const kanal = new MessageChannel();
+      kanal.port1.onmessage = function () { kanal.port1.close(); r(); };
+      kanal.port2.postMessage(0);
+    });
+  }
 
   async function einsaetze(x, melden) {
     const N = 1024, anzahl = Math.floor(x.length / HOP_EINSATZ);
