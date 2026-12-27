@@ -48,6 +48,9 @@ mit Stimmen, Abschnitten und Einstellungen.
   aus dem Import, sonst sucht die App sie selbst: Steht in der ersten Tonstimme eine
   Melodie, bestimmt sie daraus die Tonart und je Takt einen passenden Begleitakkord;
   stehen dort Grundtöne, ergeben diese die Akkorde. Alles lässt sich ändern
+- **Rhythmus vorschlagen:** schreibt für Schlaginstrumente leichte Rhythmen auf ganzen Schlägen
+  passend zum Lied: Trommeln Puls oder Metrum, Klanghölzer z. B. Antworten in den
+  Gesangspausen, Triangel und Rasseln auf den langen Tönen. Jedes Tippen bringt eine neue Idee
 - **Melodiestimme:** „+ Melodie“ legt sie an, bei fertigen Liedern erkennt die App sie an
   den Tönen (Häkchen „Melodie“). Jede Stimme lässt sich mit „Eingeschaltet“ aus Partitur,
   Tafel, Druck und Animation herausnehmen, ohne sie zu löschen
@@ -110,6 +113,7 @@ print.js                   Druck-Dialog und Druckblatt
 script.js                  Oberfläche, Kästchen-Eingabe, Tafel
 analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“ und „Mithören“
+rhythmus.js                Rhythmusvorschläge für Schlaginstrumente
 klang.js                   Instrumentenklänge und Abspielen der Partitur
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
 serve.js                   Lokaler Server mit Texterkennung

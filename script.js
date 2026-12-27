@@ -219,6 +219,13 @@
     return label;
   }
 
+  function rhythmusVorschlagen(s) {
+    const name = PG.Rhythmus.vorschlagen(lied, s);
+    if (!name) return;
+    fertig();
+    melden(s.name + ": " + name + ". Noch einmal tippen bringt eine andere Idee.", true);
+  }
+
   function stimmenEintrag(s) {
     const e = el("div", "eintrag");
     const bild = el("img");
@@ -249,6 +256,11 @@
       if (an) PG.Harmonie.altesRichten(lied);
     }));
     e.appendChild(schalter);
+    if (!M.hatToene(s)) {
+      const vorschlag = knopf("Rhythmus vorschlagen", "Schreibt einen leichten Rhythmus passend zum Lied", function () { rhythmusVorschlagen(s); }, !lied.bausteine.length);
+      vorschlag.dataset.fokus = "rhythmus-" + s.id;
+      e.appendChild(vorschlag);
+    }
     return e;
   }
 
@@ -646,6 +658,10 @@
     muster.forEach(function (m) {
       wahl(m[0], function () { M.musterSetzen(lied, b, s.id, m[1], M.hatToene(s) ? ton : true); });
     });
+    if (!M.hatToene(s)) reihe.appendChild(knopf("Passend zum Lied", "Schreibt einen leichten Rhythmus für das ganze Lied", function () {
+      kasten.hidden = true;
+      rhythmusVorschlagen(s);
+    }));
     wahl("Ersten Takt überall wiederholen", function () { M.ersterTaktAufAlle(lied, b, s.id); });
     wahl("Leeren", function () { M.musterSetzen(lied, b, s.id, [], null); });
     kasten.replaceChildren(el("p", null, titel), reihe);
