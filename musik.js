@@ -54,17 +54,11 @@ window.PG = window.PG || {};
   // --- Mithören: Ton eines anderen Browser-Tabs ----------------------------------------
 
   // Nur Chrome und Edge am Computer geben den Ton eines Tabs weiter.
-  const KANN_MITHOEREN = "CaptureController" in window && !!navigator.mediaDevices && !!navigator.mediaDevices.getDisplayMedia && !!window.AudioWorkletNode;
+  const KANN_MITHOEREN = "CaptureController" in window && !!navigator.mediaDevices && !!navigator.mediaDevices.getDisplayMedia && "MediaStreamTrackProcessor" in window;
   const LEISE = 0.0005, STILLE = 5, HOECHSTENS = 900; // Pegel; Sekunden Stille bis zum Ende; längste Aufnahme
   const SEITENTITEL = document.title;
 
-  // Läuft im Audio-Thread, damit im Hintergrund-Tab nichts verloren geht.
-  const LAUSCHER = "registerProcessor('lauscher', class extends AudioWorkletProcessor {" +
-    "constructor() { super(); this.stueck = new Float32Array(2048); this.n = 0; }" +
-    "process(eingang) { const k = eingang[0]; for (let i = 0; i < 128; i++) { let x = 0; for (const c of k) x += c[i] / k.length;" +
-    "this.stueck[this.n++] = x; if (this.n === 2048) { this.port.postMessage(this.stueck); this.n = 0; } } return true; } });";
-
-  let mithoeren = null; // { strom, ctx, stuecke, laenge, still, fertig() } solange die App zuhört
+  let mithoeren = null; // { strom, leser, stuecke, laenge, still, rate … } solange die App zuhört
 
   async function mithoerenStarten() {
     aufraeumen();
@@ -74,7 +68,6 @@ window.PG = window.PG || {};
     $("musik-ergebnis").hidden = true;
     $("musik-ok").disabled = true;
     $("musik-tab").disabled = true;
-    const ctx = new AudioContext({ sampleRate: A.RATE });
     let strom = null;
     try {
       strom = await navigator.mediaDevices.getDisplayMedia({
@@ -83,23 +76,22 @@ window.PG = window.PG || {};
         selfBrowserSurface: "exclude", monitorTypeSurfaces: "exclude", systemAudio: "exclude", surfaceSwitching: "exclude"
       });
       if (!strom.getAudioTracks().length) throw new Error("Der Ton wurde nicht freigegeben. Wähle einen Browser-Tab (kein Fenster) und schalte unten „Tab-Audio“ ein.");
-      const modul = URL.createObjectURL(new Blob([LAUSCHER], { type: "text/javascript" }));
-      await ctx.audioWorklet.addModule(modul).finally(function () { URL.revokeObjectURL(modul); });
-      await ctx.resume();
       if (nummer !== lauf) throw new Error("");
     } catch (fehler) {
       if (strom) strom.getTracks().forEach(function (t) { t.stop(); });
-      ctx.close();
       if (nummer !== lauf) return;
       $("musik-tab").disabled = false;
       status(fehler.name === "NotAllowedError" ? "Es wurde kein Tab ausgewählt." : fehler.message || "Mithören ist hier nicht möglich.");
       return;
     }
-    const m = mithoeren = { strom: strom, ctx: ctx, stuecke: [], laenge: 0, still: 0 };
-    const lauscher = new AudioWorkletNode(ctx, "lauscher");
-    ctx.createMediaStreamSource(new MediaStream(strom.getAudioTracks())).connect(lauscher);
-    lauscher.connect(ctx.destination); // gibt selbst nur Stille aus, wird aber so in Gang gehalten
-    lauscher.port.onmessage = function (e) { if (mithoeren === m) hinhoeren(m, e.data); };
+    // Der Datenstrom wird direkt gelesen: Anders als über einen AudioContext geht so auch dann
+    // nichts verloren, wenn der Computer gerade viel zu tun hat.
+    const leser = new MediaStreamTrackProcessor({ track: strom.getAudioTracks()[0], maxBufferSize: 500 }).readable.getReader();
+    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], laenge: 0, still: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0 };
+    lesen(m);
+    m.wache = setInterval(function () { // falls bei Stille gar keine Daten mehr kommen
+      if (m.laenge && performance.now() - m.zuletzt > STILLE * 1000) mithoerenBeenden();
+    }, 1000);
     strom.getTracks().forEach(function (t) { t.addEventListener("ended", function () { if (mithoeren === m) mithoerenBeenden(); }); });
     $("musik-tab").disabled = false;
     $("musik-tab").textContent = "Fertig gehört";
@@ -107,28 +99,53 @@ window.PG = window.PG || {};
     document.title = "● Bereit zum Mithören";
   }
 
+  async function lesen(m) {
+    for (;;) {
+      const teil = await m.leser.read();
+      if (teil.done) return;
+      const daten = teil.value, n = daten.numberOfFrames, mono = new Float32Array(n), kanal = new Float32Array(n);
+      for (let k = 0; k < daten.numberOfChannels; k++) {
+        daten.copyTo(kanal, { planeIndex: k, format: "f32-planar" });
+        for (let i = 0; i < n; i++) mono[i] += kanal[i] / daten.numberOfChannels;
+      }
+      m.rate = daten.sampleRate;
+      const luecke = m.ende === null ? 0 : (daten.timestamp - m.ende) / 1e6; // Sekunden ohne Daten
+      m.ende = daten.timestamp + daten.duration;
+      daten.close();
+      if (mithoeren !== m) return;
+      if (luecke > 0.005 && m.laenge) hinhoeren(m, new Float32Array(Math.round(Math.min(luecke, STILLE) * m.rate)));
+      if (mithoeren !== m) return;
+      hinhoeren(m, mono);
+    }
+  }
+
+  function minuten(sekunden) { return Math.floor(sekunden / 60) + ":" + String(Math.floor(sekunden % 60)).padStart(2, "0"); }
+
   function hinhoeren(m, stueck) {
     let spitze = 0;
     for (let i = 0; i < stueck.length; i++) spitze = Math.max(spitze, Math.abs(stueck[i]));
     if (!m.laenge && spitze < LEISE) return; // Das Lied hat noch nicht begonnen.
+    m.zuletzt = performance.now();
     m.stuecke.push(stueck);
     m.laenge += stueck.length;
     m.still = spitze < LEISE ? m.still + stueck.length : 0;
-    const sekunden = Math.floor(m.laenge / A.RATE), zeit = Math.floor(sekunden / 60) + ":" + String(sekunden % 60).padStart(2, "0");
+    const sekunden = Math.floor(m.laenge / m.rate), zeit = minuten(sekunden);
     $("musik-balken").hidden = false;
-    $("musik-balken").value = Math.min(1, spitze);
+    m.pegel = Math.max(spitze, m.pegel * 0.97);
+    $("musik-balken").value = Math.min(1, m.pegel);
     const text = "Ich höre zu … " + zeit + ". Lass das Lied bis zum Ende laufen.";
     if ($("musik-status").textContent !== text) {
       status(text);
       document.title = "● " + zeit + " Ich höre zu";
     }
-    if (m.still > STILLE * A.RATE || sekunden >= HOECHSTENS) mithoerenBeenden();
+    if (m.still > STILLE * m.rate || sekunden >= HOECHSTENS) mithoerenBeenden();
   }
 
   function mithoerenAus() {
     if (mithoeren) {
+      clearInterval(mithoeren.wache);
+      mithoeren.leser.cancel();
       mithoeren.strom.getTracks().forEach(function (t) { t.stop(); });
-      mithoeren.ctx.close();
     }
     mithoeren = null;
     $("musik-tab").textContent = "Tab auswählen";
@@ -146,13 +163,24 @@ window.PG = window.PG || {};
     m.stuecke.forEach(function (s) { roh.set(s, n); n += s.length; });
     // Sekunde 0 ist der erste hörbare Ton, damit das Video später zur Animation passt.
     const anfang = roh.findIndex(function (x) { return Math.abs(x) >= LEISE; });
-    const lied = roh.subarray(anfang, roh.length - Math.max(0, m.still - A.RATE));
-    if (lied.length < 10 * A.RATE) { status("Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
+    const lied = roh.subarray(anfang, roh.length - Math.max(0, m.still - m.rate));
+    if (lied.length < 10 * m.rate) { status("Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
     for (let i = 0; i < lied.length; i++) spitze = Math.max(spitze, Math.abs(lied[i]));
     for (let i = 0; i < lied.length; i++) lied[i] *= 0.9 / spitze; // leise abgespielte Videos ausgleichen
-    erkennen(function () { return lied; }).then(function () {
+    erkennen(function () { return umrechnen(lied, m.rate); }).then(function () {
       if (ergebnis && document.hidden) document.title = "✓ Fertig gehört";
     });
+  }
+
+  // Bringt die Aufnahme auf die Rechenrate.
+  async function umrechnen(x, rate) {
+    const rechner = new OfflineAudioContext(1, Math.ceil(x.length * A.RATE / rate), A.RATE);
+    const puffer = rechner.createBuffer(1, x.length, rate), quelle = rechner.createBufferSource();
+    puffer.copyToChannel(x, 0);
+    quelle.buffer = puffer;
+    quelle.connect(rechner.destination);
+    quelle.start();
+    return (await rechner.startRendering()).getChannelData(0);
   }
 
   function alsWav(x) {
@@ -317,7 +345,7 @@ window.PG = window.PG || {};
     $("musik-tempo").textContent = Math.round(ergebnis.bpm) + " Schläge pro Minute";
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
-    status((datei ? name : "Mitgehört") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
+    status((datei ? name : "Mitgehört (" + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
     $("musik-ok").disabled = false;
     aktiv = -1;
     auswahlZeigen();

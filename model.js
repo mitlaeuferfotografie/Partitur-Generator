@@ -444,7 +444,7 @@ window.PG = window.PG || {};
       const ziel = lied.animation;
       if (["metronom", "datei", "youtube"].includes(a.quelle)) ziel.quelle = a.quelle;
       if (/^[\w-]{11}$/.test(a.youtube)) ziel.youtube = a.youtube;
-      ziel.mitgehoert = a.mitgehoert === true; // Tempo und Start stammen vom Mithören, der Link fehlt noch
+      ziel.mitgehoert = a.mitgehoert === true; // Tempo stammt vom Mithören, beim Tippen wird nur der Start bestimmt
       ziel.dateiname = String(a.dateiname || "");
       ziel.bpm = begrenze(Number(a.bpm) || 100, 30, 300);
       ziel.start = Number(a.start) || 0;

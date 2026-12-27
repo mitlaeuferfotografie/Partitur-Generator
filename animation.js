@@ -474,6 +474,7 @@ window.PG = window.PG || {};
     const halter = el("div");
     $("buehne-video").replaceChildren(halter);
     let player = null;
+    let wunsch = null; // Ein frisch geladenes Video würde beim Springen loslaufen, darum erst mit „Start“
     const bereit = youtubeLaden().then(function () {
       return new Promise(function (ja, nein) {
         player = new window.YT.Player(halter, {
@@ -493,11 +494,18 @@ window.PG = window.PG || {};
       });
     });
     return {
-      zeit: function () { return player.getCurrentTime() || 0; },
+      zeit: function () { return wunsch !== null ? wunsch : player.getCurrentTime() || 0; },
       laeuft: function () { return player.getPlayerState() === 1; },
-      spielen: function () { player.playVideo(); },
+      spielen: function () {
+        if (wunsch !== null) player.seekTo(wunsch, true);
+        wunsch = null;
+        player.playVideo();
+      },
       anhalten: function () { player.pauseVideo(); },
-      setzen: function (t) { player.seekTo(Math.max(0, t), true); },
+      setzen: function (t) {
+        if ([-1, 5].includes(player.getPlayerState())) wunsch = Math.max(0, t);
+        else player.seekTo(Math.max(0, t), true);
+      },
       tempo: function (f) { player.setPlaybackRate(f); },
       fruehestens: 0,
       bereit: bereit,
@@ -632,7 +640,7 @@ window.PG = window.PG || {};
     }
     if (art === "datei" && musikdatei && musikdatei.name === anim.dateiname) return dateiLaden(musikdatei);
     status(art === "datei" ? "Wähle eine Musikdatei von deinem Computer. Sie wird nicht hochgeladen."
-      : anim.mitgehoert ? "Füge den Link zu dem Video ein, das du mitgehört hast. Tempo und Start sind schon bekannt." : "Füge einen YouTube-Link ein.");
+      : anim.mitgehoert && !anim.youtube ? "Füge den Link zu dem Video ein, das du mitgehört hast. Das Tempo ist schon bekannt." : "Füge einen YouTube-Link ein.");
     if (art === "youtube" && anim.youtube) $("anim-youtube").value = "https://youtu.be/" + anim.youtube;
     return quelleSetzen(null);
   }
@@ -640,7 +648,7 @@ window.PG = window.PG || {};
   function dateiLaden(datei) {
     const bekannt = anim.dateiname === datei.name;
     // Eine andere Datei heißt: Tempo und Start müssen neu bestimmt werden.
-    if (!bekannt) anim.anker = null;
+    if (!bekannt) tempoVergessen();
     anim.dateiname = datei.name;
     musikdatei = datei;
     merken();
@@ -757,14 +765,14 @@ window.PG = window.PG || {};
     tippen = [];
     $("anim-tippfeld").hidden = false;
     $("anim-tippen").textContent = "Fertig getippt";
-    status("Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). 8 Takte reichen, bei schwankendem Tempo das ganze Lied.");
+    status("Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). " + (anim.mitgehoert ? "4 Takte reichen, das Tempo ist schon bekannt." : "8 Takte reichen, bei schwankendem Tempo das ganze Lied."));
     quelle.setzen(quelle.fruehestens);
     uhr = glatteUhr();
     spielen(true);
   }
 
   function tippenBeenden() {
-    const ergebnis = tippenAuswerten(tippen, stueck.vpt);
+    const zeiten = tippen, ergebnis = tippenAuswerten(zeiten, stueck.vpt);
     tippen = null;
     $("anim-tippfeld").hidden = true;
     $("anim-tippen").textContent = "Im Takt tippen";
@@ -773,15 +781,39 @@ window.PG = window.PG || {};
       status("Das waren zu wenige Tipper. Bitte mindestens zwei Taktanfänge.");
       return;
     }
+    if (anim.mitgehoert) {
+      verschieben(verschiebungAusTippen(zeiten, function (k) { return plan.zeit(stueck.auftakt + k * stueck.vpt); }));
+      zumSchlag(-stueck.vpt);
+      status("Passt: Der Start ist eingestellt. Drück Start; bei Bedarf unten feiner stellen.");
+      return;
+    }
     Object.assign(anim, ergebnis);
     merken();
     zumSchlag(-stueck.vpt);
     status("Passt: " + String(anim.bpm).replace(".", ",") + " Schläge pro Minute. Drück Start; bei Bedarf unten feiner stellen.");
   }
 
+  // Beim Mithören sind Tempo und Taktanfänge genau bekannt, nur die Stille am Anfang des
+  // Videos nicht. Aus den Tippern wird darum allein die Verschiebung bestimmt.
+  function verschiebungAusTippen(zeiten, zeitVonTakt) {
+    const erste = zeiten[0] - zeitVonTakt(0);
+    let k = 0;
+    const abstaende = zeiten.map(function (t) {
+      while (Math.abs(t - erste - zeitVonTakt(k + 1)) < Math.abs(t - erste - zeitVonTakt(k))) k++;
+      return t - zeitVonTakt(k);
+    }).sort(function (a, b) { return a - b; });
+    const n = abstaende.length;
+    return (abstaende[Math.floor((n - 1) / 2)] + abstaende[Math.floor(n / 2)]) / 2;
+  }
+
   function tipp() {
     tippen.push(uhr(quelle, faktor));
     $("anim-tippzahl").textContent = tippen.length;
+  }
+
+  function tempoVergessen() {
+    anim.anker = null;
+    anim.mitgehoert = false;
   }
 
   function verschieben(sekunden) {
@@ -889,19 +921,18 @@ window.PG = window.PG || {};
   $("anim-youtube-laden").addEventListener("click", function () {
     const id = youtubeId($("anim-youtube").value);
     if (!id) { status("Das ist kein YouTube-Link."); return; }
-    const gehoert = anim.mitgehoert, bekannt = gehoert || anim.youtube === id;
-    if (!bekannt) anim.anker = null;
+    const gehoert = anim.mitgehoert && !anim.youtube, bekannt = gehoert || anim.youtube === id;
+    if (!bekannt) tempoVergessen();
     anim.youtube = id;
-    anim.mitgehoert = false;
     merken();
     status("Video wird geladen …");
     quelleSetzen(youtubeQuelle(id)).then(function () {
-      if (quelle) status(gehoert ? "Video geladen. Passt es nicht genau, ändere „Takt 1 bei Sekunde“ oder nimm „Töne früher“ und „Töne später“." : bekannt ? "Video geladen, Tempo und Start sind noch bekannt." : "Video geladen. Jetzt „Im Takt tippen“.");
+      if (quelle) status(gehoert ? "Video geladen, das Tempo ist bekannt. Drück Start. Passen die Töne nicht zum Lied, tippe kurz „Im Takt“: 4 Takte reichen." : bekannt ? "Video geladen, Tempo und Start sind noch bekannt." : "Video geladen. Jetzt „Im Takt tippen“.");
     });
   });
   $("anim-bpm").addEventListener("change", function () {
     anim.bpm = Math.min(300, Math.max(30, parseFloat(this.value.replace(",", ".")) || 100));
-    anim.anker = null;
+    tempoVergessen();
     merken();
     if (quelle && !quelle.laeuft()) zumSchlag(-stueck.vpt);
   });
@@ -939,5 +970,5 @@ window.PG = window.PG || {};
     klangwerk: klangwerk,
     klickIn: function (sekunden) { klick(klang.ctx.currentTime + Math.max(0, sekunden), true); },
     musikMerken: function (datei) { musikdatei = datei; },
-    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
+    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, verschiebungAusTippen: verschiebungAusTippen, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
 })();

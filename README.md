@@ -33,9 +33,10 @@ mit Stimmen, Abschnitten und Einstellungen.
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
   Edge am Computer (sonst fehlt der Menüpunkt). Der Ton bleibt im Arbeitsspeicher und
-  wird beim Schließen des Fensters verworfen. Tempo und Start gelten danach für das
-  Video in der Animation, dort muss nur noch der Link eingefügt werden. Sekunde 0 ist
-  der erste hörbare Ton: Beginnt ein Video still, hilft „Töne früher/später“
+  wird beim Schließen des Fensters verworfen. Das Tempo gilt danach auch für das Video
+  in der Animation, dort muss nur noch der Link eingefügt werden. Sekunde 0 ist der
+  erste hörbare Ton: Beginnt ein Video still, stellt „Im Takt tippen“ (4 Takte) den
+  Start ein. Hängt das Video länger als 5 Sekunden, endet das Mithören
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
   mehreren Textstrophen und freiem Ablauf; Taktarten 2/4, 3/4, 4/4, Auftakt
 - Bis zu 3 Stimmen aus 29 Instrumenten mit eigenen SVG-Symbolen
