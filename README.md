@@ -42,7 +42,8 @@ mit Stimmen, Abschnitten und Einstellungen.
 - Bis zu 10 Stimmen aus 29 Instrumenten mit eigenen SVG-Symbolen
 - **Instrumente mit Tönen:** Boomwhacker, Metallophon, Xylophon, Glockenspiel,
   Klangbausteine, Bassstäbe und Keyboard tragen Tonnamen in Boomwhacker-Farben
-- **Akkordstimmen:** schreibt Grundton, Terz, Quinte, Grundton + Quinte oder den
+- **Akkordstimmen:** schreibt zu einer Melodie ganze Akkorde (C = C E G), auf Wunsch
+  verteilt auf mehrere Stimmen: Grundton, Terz, Quinte, Grundton + Quinte oder den
   ganzen Akkord für alle Instrumente mit Tönen, im bisherigen oder einem neuen Rhythmus. Die Akkorde kommen
   aus dem Import, sonst sucht die App sie selbst: Steht in der ersten Tonstimme eine
   Melodie, bestimmt sie daraus die Tonart und je Takt einen passenden Begleitakkord;

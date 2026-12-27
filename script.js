@@ -7,6 +7,7 @@
   const $ = function (id) { return document.getElementById(id); };
 
   let lied = M.autosaveLaden() || M.neuesLied();
+  const GERICHTET = "In diesem Lied steckten noch falsche Akkorde aus einer früheren Version. Sie sind jetzt neu aus der Melodie bestimmt.";
   let bearbeiten = false;
   const partitur = $("partitur");
 
@@ -70,6 +71,7 @@
   function ersetzen(neuesLied, text, zurueck) {
     PG.Klang.stoppen();
     lied = neuesLied;
+
     const gefuellt = lied.bausteine.some(function (b) {
       return lied.stimmen.some(function (s) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); });
     });
@@ -77,6 +79,16 @@
     modus(lied.bausteine.length > 0 && !gefuellt);
     window.scrollTo(0, 0);
     if (text) melden(text, zurueck);
+  }
+
+  function altesPruefen() {
+    if (lied.fassung !== 1) return;
+    lied.fassung = 2;
+    stand = JSON.stringify(lied); // dahin führt „Rückgängig“ zurück, und dabei bleibt es dann
+    if (PG.Harmonie.altesRichten(lied)) {
+      fertig();
+      melden(GERICHTET, true);
+    } else zeigen();
   }
 
   let meldungsUhr = 0;
@@ -232,7 +244,10 @@
     const sichtbar = lied.stimmen.filter(function (x) { return !x.aus; });
     const schalter = el("div", "schalter");
     schalter.appendChild(hakenFeld("Eingeschaltet", !s.aus, "an-" + s.id, function (an) { if (an) delete s.aus; else s.aus = true; }, !s.aus && sichtbar.length === 1));
-    if (M.hatToene(s)) schalter.appendChild(hakenFeld("Melodie", PG.Harmonie.melodieVon(lied) === s, "melodie-" + s.id, function (an) { M.melodieSetzen(lied, s, an); }));
+    if (M.hatToene(s)) schalter.appendChild(hakenFeld("Melodie", PG.Harmonie.melodieVon(lied) === s, "melodie-" + s.id, function (an) {
+      M.melodieSetzen(lied, s, an);
+      if (an) PG.Harmonie.altesRichten(lied);
+    }));
     e.appendChild(schalter);
     return e;
   }
@@ -390,6 +405,7 @@
     if (!datei) return;
     datei.text().then(function (text) {
       ersetzen(M.liedAusJSON(text), "„" + datei.name + "“ geöffnet.", true);
+      altesPruefen();
     }).catch(function () {
       melden("Diese Datei ist keine Partitur aus dem Partitur-Generator.");
     });
@@ -743,7 +759,7 @@
     wahl.dataset.platz = platz;
     wahl.setAttribute("aria-label", "Töne der " + (platz + 1) + ". Stimme");
     wahl.add(new Option(s ? "bleibt so" : "keine", ""));
-    PG.Harmonie.ROLLEN.forEach(function (name, i) { wahl.add(new Option(name, i)); });
+    [[4, "ganzer Akkord"], [0, "nur Grundton"], [1, "nur Terz"], [2, "nur Quinte"], [3, "Grundton + Quinte"]].forEach(function (r) { wahl.add(new Option(r[1], r[0])); });
     if (s && !M.hatToene(s)) wahl.disabled = true;
     if (rolle !== undefined) wahl.value = rolle;
     const e = el("div", "akkorde-stimme");
@@ -770,7 +786,9 @@
     $("btn-akkorde-mehr").hidden = platz + 1 >= PG.MAX_STIMMEN;
   }
   $("btn-akkorde-mehr").addEventListener("click", function () {
-    akkordeReihe($("akkorde-stimmen").children.length, 0);
+    // Als Nächstes der Akkordton, den noch niemand spielt
+    const da = Array.from(stimmenDialog.querySelectorAll("[data-platz]")).map(function (w, i) { return w.value === "" ? lied.stimmen[i] ? PG.Harmonie.rolleVon(lied.stimmen[i]) : -1 : Number(w.value); });
+    akkordeReihe($("akkorde-stimmen").children.length, [0, 1, 2].find(function (r) { return !da.includes(r); }) || 0);
     $("akkorde-stimmen").lastChild.querySelector("select").focus();
     akkordeVorschau();
   });
@@ -792,12 +810,18 @@
 
     // Volle Stimmen bleiben zunächst, leere und neue bekommen die fehlenden Akkordtöne.
     const gefuellt = function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); };
-    const vergeben = new Set(lied.stimmen.filter(gefuellt).map(function (s) { return H.ROLLEN.indexOf(s.name); }));
-    const melodie = H.melodieVon(lied);
+    const vergeben = new Set(lied.stimmen.filter(gefuellt).map(H.rolleVon));
+    const melodie = H.quelleVon(lied);
+    $("btn-akkorde-neu").hidden = !lied.bausteine.some(function (b) { return H.vorschlag(lied, b); });
     const erste = lied.stimmen.find(function (s) { return M.hatToene(s) && s !== melodie; });
-    if (erste && gefuellt(erste) && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // spielt schon die Grundtöne
+    if (erste && gefuellt(erste) && H.rolleVon(erste) < 0) vergeben.add(0); // spielt schon die Grundtöne
+    // Zu einer Melodie gehören ganze Akkorde in einer Stimme. Sind mehrere Stimmen leer oder ist
+    // der Akkord schon aufgeteilt, bekommt jede einen Akkordton.
+    const leere = lied.stimmen.filter(function (s) { return M.hatToene(s) && s !== melodie && !gefuellt(s); }).length;
+    const aufgeteilt = [0, 1, 2].some(function (r) { return vergeben.has(r); });
+    const offen = vergeben.has(4) ? [] : melodie && leere < 2 && !aufgeteilt ? [4] : [0, 1, 2];
     const naechste = function () {
-      const rolle = [0, 1, 2].find(function (r) { return !vergeben.has(r); });
+      const rolle = offen.find(function (r) { return !vergeben.has(r); });
       vergeben.add(rolle);
       return rolle;
     };
@@ -813,6 +837,14 @@
     akkordeVorschau();
     stimmenDialog.showModal();
   }
+
+  $("btn-akkorde-neu").addEventListener("click", function () {
+    stimmenDialog.querySelectorAll("textarea").forEach(function (feld) {
+      const takte = PG.Harmonie.vorschlag(lied, M.bausteinVon(lied, feld.dataset.baustein));
+      if (takte) feld.value = PG.Harmonie.alsZeilen(takte);
+    });
+    akkordeVorschau();
+  });
 
   // Führt die Auswahl an einer Kopie aus und meldet, was nicht passt.
   function akkordeErgebnis() {
@@ -834,15 +866,27 @@
     const rollen = plaetze.map(function (p) { return p.rolle; });
     const etwas = rollen.some(function (r) { return r !== null; }) && Object.values(akkorde).some(function (t) { return t.length; });
     if (stimmt) PG.Harmonie.stimmenSetzen(kopie, { akkorde: akkorde, rollen: rollen, instrumente: plaetze.map(function (p) { return p.instrument; }), rhythmus: $("akkorde-rhythmus").value });
-    return { lied: kopie, gueltig: stimmt && etwas };
+    return { lied: kopie, akkorde: akkorde, lesbar: stimmt, gueltig: stimmt && etwas };
   }
 
   function akkordeVorschau() {
     const e = akkordeErgebnis(), kasten = $("akkorde-vorschau");
     $("akkorde-ok").disabled = !e.gueltig;
     kasten.replaceChildren();
+    if (!e.lesbar) return;
+    const tonart = PG.Harmonie.tonartVon(lied);
+    const alle = lied.bausteine.flatMap(function (b) { return PG.Harmonie.ausTakten(e.akkorde[b.id], b.laengeTakte, M.viertelProTakt(lied.taktart)); });
+    kasten.appendChild(el("strong", null, "Diese Akkorde kommen vor:"));
+    PG.Harmonie.legende(alle, tonart).forEach(function (a) {
+      const reihe = el("div", "akkorde-reihe");
+      reihe.append(el("span", null, a.name), tonliste(a.toene, tonart));
+      if (a.fremd.length) {
+        const namen = a.fremd.map(function (t) { return PG.Harmonie.tonname(t, tonart); }).join(" und ");
+        reihe.append(el("small", "warnung", namen + (a.fremd.length > 1 ? " gehören" : " gehört") + " nicht zu " + PG.Harmonie.TONARTEN[tonart]));
+      }
+      kasten.appendChild(reihe);
+    });
     if (!e.gueltig) return;
-    const tonart = PG.Harmonie.tonartVon(e.lied);
     kasten.appendChild(el("strong", null, "Diese Töne braucht jede Stimme:"));
     e.lied.stimmen.filter(M.hatToene).forEach(function (s) {
       const benutzt = new Set();
@@ -992,4 +1036,5 @@
   renderToene();
   renderEditor();
   zeigen();
+  altesPruefen();
 })();

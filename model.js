@@ -208,6 +208,7 @@ window.PG = window.PG || {};
 
   function neuesLied() {
     return {
+      fassung: 2, // 1 = kann noch falsche Akkorde aus der Zeit vor der Melodieerkennung enthalten (harmonie.js, altesRichten)
       titel: "",
       taktart: "4/4",
       auftaktBaustein: null,
@@ -401,6 +402,7 @@ window.PG = window.PG || {};
       throw new Error("Die Datei enthält keine gültige Partitur.");
     }
     const lied = neuesLied();
+    lied.fassung = roh.fassung === 2 ? 2 : 1;
     lied.titel = String(roh.titel || "");
     if (PG.VIERTEL_PRO_TAKT[roh.taktart]) lied.taktart = roh.taktart;
     lied.tonnameAnzeigen = roh.tonnameAnzeigen !== false;

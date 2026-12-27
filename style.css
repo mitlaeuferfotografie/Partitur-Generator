@@ -258,10 +258,12 @@ button.instrument:hover { background: var(--flaeche); }
 .tonliste span { min-width: 32px; padding: 4px 6px; border-radius: 6px; text-align: center; font-weight: 700; }
 
 .akkorde-bausteine { max-height: 56vh; overflow-y: auto; padding-right: 6px; }
+#btn-akkorde-neu { margin-top: 8px; }
 .akkorde-bausteine textarea { font-family: ui-monospace, Consolas, monospace; font-size: 15px; line-height: 1.5; resize: vertical; }
 .warnung { color: #b42318; }
 .akkorde-stimme { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 #btn-akkorde-mehr { margin-bottom: 14px; }
+.akkorde-reihe small { grid-column: 2; }
 .akkorde-reihe { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin-top: 6px; }
 
 /* --- Tafel --- */

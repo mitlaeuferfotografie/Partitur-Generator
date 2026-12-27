@@ -58,7 +58,7 @@ window.PG = window.PG || {};
       });
     });
     if (folge.length) return tonartAus(folge);
-    const melodie = melodieVon(lied, true);
+    const melodie = quelleVon(lied);
     if (melodie) return tonartDerMelodie(lied, melodie);
     // Ohne Akkorde zählen die Töne der ersten Tonstimme als Grundtöne.
     const s = lied.stimmen.find(M.hatToene);
@@ -88,7 +88,7 @@ window.PG = window.PG || {};
 
   // Begleitstimmen wechseln den Ton höchstens zur Taktmitte. Wechselt er innerhalb eines halben
   // Taktes (3/4 und 2/4: eines Taktes), ist es eine Melodie, außer die Töne folgen den Akkorden.
-  function klingtWieMelodie(lied, s) {
+  function klingtWieMelodie(lied, s, akkordeEgal) {
     const M = PG.Model, vpt = M.viertelProTakt(lied.taktart);
     const feld = vpt === 4 ? 2 : vpt;
     let bewegt = false, grundtoene = 0, alle = 0;
@@ -101,7 +101,7 @@ window.PG = window.PG || {};
         if (fest[n.schlag] && fest[n.schlag].grund === n.ton) grundtoene += 1;
       });
     });
-    return bewegt && grundtoene < alle * 0.8;
+    return bewegt && (akkordeEgal || grundtoene < alle * 0.8);
   }
 
   // Die Melodiestimme des Liedes oder null. stimme.melodie: true/false = von Hand festgelegt,
@@ -113,6 +113,74 @@ window.PG = window.PG || {};
     if (fest) return !mitToenen || gefuellt(fest) ? fest : null;
     const erste = lied.stimmen.find(M.hatToene);
     return erste && erste.melodie !== false && klingtWieMelodie(lied, erste) ? erste : null;
+  }
+
+  const gefuelltIn = function (lied, s) { return lied.bausteine.some(function (b) { return linie(b, s).length; }); };
+
+  // Die Stimme, nach deren Tönen sich Tonart und Akkorde richten, oder null. Meist die Melodiestimme.
+  // Auch ohne ihr Häkchen zählt eine Stimme, die wie eine Melodie in Schritten läuft: Sonst würde
+  // aus jedem ihrer Töne ein eigener Akkord, etwa E-Dur mit Gis mitten in C-Dur.
+  function quelleVon(lied) {
+    const fest = melodieVon(lied, true);
+    if (fest) return fest;
+    const erste = lied.stimmen.find(function (s) { return PG.Model.hatToene(s) && gefuelltIn(lied, s); });
+    return erste && klingtWieMelodie(lied, erste) && (erste.melodie !== false || schritte(lied, erste) >= 0.4) ? erste : null;
+  }
+
+  // Anteil der Tonwechsel um höchstens einen Ganzton: Melodien gehen in Schritten, Grundtöne springen.
+  function schritte(lied, s) {
+    let klein = 0, alle = 0;
+    lied.bausteine.forEach(function (b) {
+      linie(b, s).forEach(function (n, i, noten) {
+        const abstand = i ? Math.abs(n.ton - noten[i - 1].ton) : 0;
+        if (!abstand) return;
+        alle += 1;
+        if (Math.min(abstand, 12 - abstand) <= 2) klein += 1;
+      });
+    });
+    return alle ? klein / alle : 0;
+  }
+
+  // Bis zum 27.12.2026 hielt die App jeden Melodieton für einen Grundton und hat solche Akkorde auch
+  // gespeichert. Erkennt sie wieder, rechnet neu und stellt die Stimmen um, die danach geschrieben waren.
+  // Echte Folgen mit einem Akkord je Schlag sehen ähnlich aus, darum nur einmal je altem Lied.
+  function altesRichten(lied) {
+    lied.fassung = 2;
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), feld = vpt === 4 ? 2 : vpt;
+    const quelle = lied.stimmen.find(function (s) { return s.melodie === true && M.hatToene(s) && gefuelltIn(lied, s); })
+      || lied.stimmen.find(function (s) { return M.hatToene(s) && gefuelltIn(lied, s); });
+    if (!quelle) return false;
+    let gleiche = 0, alle = 0, schnell = false;
+    lied.bausteine.forEach(function (b) {
+      const fest = gespeichert(lied, b);
+      if (fest.length) linie(b, quelle).forEach(function (n) {
+        alle += 1;
+        if (fest[n.schlag] && fest[n.schlag].grund === n.ton) gleiche += 1;
+      });
+      fest.forEach(function (a, i) { if (i % feld && !gleich(a, fest[i - 1])) schnell = true; });
+    });
+    if (!schnell || gleiche < alle * 0.8 || (quelle.melodie !== true && schritte(lied, quelle) < 0.4)) return false;
+
+    // Welche Stimme hat bisher welchen Akkordton gespielt?
+    const rollen = lied.stimmen.map(function (s) {
+      if (s === quelle || !M.hatToene(s) || !gefuelltIn(lied, s)) return null;
+      const rolle = AKKORDTOENE.findIndex(function (_, r) {
+        return lied.bausteine.every(function (b) {
+          const fest = gespeichert(lied, b);
+          return b.zellen[s.id].every(function (z, i) { return !z.anschlag || !fest[i] || z.anschlag === akkordTon(fest[i], r); });
+        });
+      });
+      return rolle < 0 ? null : rolle;
+    });
+    if (rolleVon(quelle) >= 0) quelle.name = PG.instrumentById(quelle.instrument).name;
+    M.melodieSetzen(lied, quelle, true);
+    lied.bausteine.forEach(function (b) { delete b.akkorde; });
+    if (rollen.some(function (r) { return r !== null; })) {
+      const akkorde = {};
+      lied.bausteine.forEach(function (b) { if (linie(b, quelle).length) akkorde[b.id] = vorschlag(lied, b); });
+      stimmenSetzen(lied, { akkorde: akkorde, rollen: rollen, rhythmus: "bisher" });
+    }
+    return true;
   }
 
   // Wie gut ein Ton in Dur und Moll passt, ab dem Grundton (nach Temperley)
@@ -174,6 +242,18 @@ window.PG = window.PG || {};
     }
     const sieger = wege.reduce(function (x, y) { return y.wert > x.wert + 1e-9 ? y : x; });
     return Array.from({ length: b.laengeViertel }, function (_, i) { return sieger.folge[Math.floor(i / feld)]; });
+  }
+
+  // Frisch aus der Melodie bestimmte Akkorde als Takttexte, oder null ohne Melodie
+  function vorschlag(lied, b) {
+    let quelle = quelleVon(lied), tonart = tonartVon(lied);
+    if (!quelle) { // vielleicht verdecken nur falsche gespeicherte Akkorde die Melodie
+      quelle = lied.stimmen.find(function (s) { return PG.Model.hatToene(s) && gefuelltIn(lied, s); });
+      if (!quelle || !klingtWieMelodie(lied, quelle, true)) return null;
+      if (lied.tonart === null) tonart = tonartDerMelodie(lied, quelle);
+    }
+    if (!linie(b, quelle).length) return null;
+    return alsTakte(begleiten(lied, b, quelle, tonart), PG.Model.viertelProTakt(lied.taktart), tonart);
   }
 
   // Schon festgelegte Akkorde gelten weiter, solange sie zu den Tönen des Taktes passen.
@@ -277,7 +357,7 @@ window.PG = window.PG || {};
   // Akkorde eines Bausteins je Schlag. Wurde die erste Tonstimme danach von
   // Hand geändert, gilt für diese Schläge der aus den Tönen erratene Akkord.
   function akkordeVon(lied, b, tonart) {
-    const melodie = melodieVon(lied, true);
+    const melodie = quelleVon(lied);
     const stimmen = lied.stimmen.filter(function (s) { return PG.Model.hatToene(s) && s !== melodie && s.melodie !== true; });
     const begleitet = stimmen.some(function (s) { return linie(b, s).length; });
     if (melodie && !(b.akkorde && begleitet)) return akkordeDerMelodie(lied, b, tonart, melodie);
@@ -306,7 +386,10 @@ window.PG = window.PG || {};
   function alsText(lied, b, tonart) {
     const schlaege = akkordeVon(lied, b, tonart);
     if (!schlaege.some(Boolean)) return "";
-    const takte = alsTakte(schlaege, PG.Model.viertelProTakt(lied.taktart), tonart);
+    return alsZeilen(alsTakte(schlaege, PG.Model.viertelProTakt(lied.taktart), tonart));
+  }
+
+  function alsZeilen(takte) {
     const zeilen = [];
     for (let i = 0; i < takte.length; i += 4) zeilen.push("| " + takte.slice(i, i + 4).join(" | ") + " |");
     return zeilen.join("\n").replace(/N\.C\./g, "–");
@@ -329,8 +412,29 @@ window.PG = window.PG || {};
 
   // --- Stimmen aus Akkorden -------------------------------------------------------------
 
-  const ROLLEN = ["Grundton", "Terz", "Quinte", "Grundton + Quinte", "ganzer Akkord"];
+  const ROLLEN = ["Grundton", "Terz", "Quinte", "Grundton + Quinte", "Akkorde"]; // so heißen die Stimmen
   const AKKORDTOENE = [[0], [1], [2], [0, 2], [0, 1, 2]]; // je Rolle: welche Töne des Dreiklangs
+
+  function rolleVon(stimme) { return stimme.name === "ganzer Akkord" ? 4 : ROLLEN.indexOf(stimme.name); }
+
+  function akkordTon(a, rolle) {
+    return AKKORDTOENE[rolle].map(function (t) { return PG.NOTENREIHE[(a.grund + a.toene[t]) % 12]; }).join("+");
+  }
+
+  // Legende: jeder benutzte Akkord mit seinen Tönen; fremd: Töne, die nicht zur Tonart gehören
+  function legende(schlaege, tonart) {
+    const leiterToene = (tonart < 12 ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10, 11]).map(function (t) { return (t + tonart) % 12; });
+    const liste = [];
+    schlaege.forEach(function (a) {
+      if (!a || liste.some(function (x) { return gleich(x.akkord, a); })) return;
+      const toene = akkordTon(a, 4).split("+");
+      liste.push({
+        akkord: a, name: akkordGrund(a.grund, tonart) + (a.zusatz || ""), toene: toene,
+        fremd: toene.filter(function (t) { return !leiterToene.includes(PG.NOTENREIHE.indexOf(t) % 12); })
+      });
+    });
+    return liste;
+  }
 
   const RHYTHMUS = {
     eins: function (schlag) { return schlag === 0; },
@@ -347,9 +451,9 @@ window.PG = window.PG || {};
   // rhythmus: "bisher" oder ein Schlüssel aus RHYTHMUS }. Bausteine ohne Akkorde bleiben unberührt.
   function stimmenSetzen(lied, wahl) {
     const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), tonart = tonartVon(lied);
-    const melodie = melodieVon(lied, true);
-    if (melodie) M.melodieSetzen(lied, melodie, true); // ab jetzt gibt es Begleitstimmen, von denen sie sich unterscheiden soll
-    const erste = lied.stimmen.find(function (s) { return M.hatToene(s) && s.melodie !== true; }) || melodie;
+    const melodie = quelleVon(lied);
+    if (melodie && melodie.melodie !== false && wahl.rollen[lied.stimmen.indexOf(melodie)] == null) M.melodieSetzen(lied, melodie, true); // ab jetzt gibt es Begleitstimmen, von denen sie sich unterscheiden soll
+    const erste = lied.stimmen.find(function (s) { return M.hatToene(s) && s !== melodie && s.melodie !== true; }) || melodie;
     const hatte = new Set(lied.stimmen.filter(function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); })
       .map(function (s) { return s.id; }));
     // Der Rhythmus der ersten Stimme wird vorab gemerkt, sie kann selbst neu gesetzt werden.
@@ -364,7 +468,7 @@ window.PG = window.PG || {};
         lied.stimmen.push(s);
         M.syncZellen(lied);
       }
-      if (M.istBoomwhacker(s) && (s.name === PG.instrumentById(s.instrument).name || ROLLEN.includes(s.name))) s.name = ROLLEN[rolle];
+      if (M.istBoomwhacker(s) && (s.name === PG.instrumentById(s.instrument).name || rolleVon(s) >= 0)) s.name = ROLLEN[rolle];
       lied.bausteine.forEach(function (b) {
         const takte = wahl.akkorde[b.id];
         if (!takte || !takte.length) return;
@@ -379,7 +483,7 @@ window.PG = window.PG || {};
           // Ein neuer Akkord mitten im Takt braucht einen Anschlag, außer beim Wechselspiel.
           const neu = i % vpt > 0 && !gleich(a, akkorde[i - 1]) && wahl.rhythmus !== "wechsel";
           const an = bisher ? eigener[i] : spielt(i % vpt, vpt, rolle) || neu;
-          z.anschlag = a && an ? AKKORDTOENE[rolle].map(function (t) { return PG.NOTENREIHE[(a.grund + a.toene[t]) % 12]; }).join("+") : null;
+          z.anschlag = a && an ? akkordTon(a, rolle) : null;
           // Wechselt der Akkord ohne neuen Anschlag, muss der alte Klang abgedämpft werden.
           z.stopp = haelt && !z.anschlag && !!klingt && !gleich(klingt, a);
           if (z.anschlag) klingt = a;
@@ -394,5 +498,5 @@ window.PG = window.PG || {};
     M.syncZellen(lied);
   }
 
-  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, melodieVon, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
+  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, melodieVon, quelleVon, altesRichten, vorschlag, alsZeilen, rolleVon, legende, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
 })();
