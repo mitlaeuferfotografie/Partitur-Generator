@@ -115,12 +115,20 @@ Browserspeicher (`partitur-modelle`). Beim nächsten Mal ist das Häkchen schon 
 | | Modell | Laden | Dauer (Core i5-1345U) | Voraussetzung |
 |---|---|---|---|---|
 | Liedtext | `whisper-small_timestamped` | 240 MB, ohne Grafikchip 280 MB | knapp halbe Liedlänge | aktueller Browser |
-| Melodie | `UVR-MDX-NET-Inst_HQ_3` | 90 MB | knapp eine Liedlänge | WebGPU mit `shader-f16` (Chrome, Edge) |
+| Gesang vom Lied trennen | `UVR-MDX-NET-Inst_HQ_3` | 90 MB | knapp eine Liedlänge | WebGPU mit `shader-f16` (Chrome, Edge) |
+| Noten aus dem Gesang | GAME 1.0.3 small | 50 MB | knapp ein Drittel der Liedlänge | aktueller Browser |
 
 Der Text ist so genau wie mit dem lokalen Server (73 statt 72 % und 81 statt 81 % der Wörter),
 die getrennte Stimme ist gleich (Korrelation 1,0000). Die Trennung allein auf dem Prozessor
 dauert dreieinhalb Liedlängen und wird darum nicht angeboten. Auf dem iPad ist nichts davon
 erprobt. Die Modellfassungen sind in `erkenner.js` festgeschrieben.
+
+Das Notenmodell [GAME](https://github.com/openvpi/GAME) stammt von Team OpenVPI. Seine Dateien stehen unter
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de): Namensnennung (steht im Dialog),
+nur nicht kommerziell. Sie liegen nicht im Repo, der Browser lädt sie unverändert von der Kopie
+`aaatmy/game-small-onnx`, weil GitHub Browsern den Abruf nicht erlaubt. GAME rechnet immer im Browser, auch
+wenn der lokale Server den Gesang trennt. Lädt es nicht, entsteht die Melodie wie früher nur aus der
+Tonkurve, und die App sagt das.
 
 Verglichen wurde auch das größere Modell `large-v3-turbo` (574 MB, lokal): beim einen Lied 81 statt
 72 %, beim anderen fehlte eine halbe Strophe (70 statt 81 %), bei fast dreifacher Dauer. Es blieb darum bei „small“.
@@ -147,8 +155,9 @@ des Benutzers. Die Aufnahme bleibt auf dem Computer, und die abgetrennte Stimme 
 gespeichert. Dauer: halb bis eineinhalbmal so lange wie das Lied (gemessen: 90 s für 184 s, 61 s für 40 s).
 
 Erkannt werden ein Ton zur Zeit und ganze oder halbe Schläge. Gesprochenes, Chorsatz und
-Verzierungen gehen schief. Abschnitte, die mehrmals vorkommen, werden gemittelt. Bei einem
-rau gesungenen Lied stimmte verglichen mit den gedruckten Noten nur gut ein Drittel der Töne.
+Verzierungen gehen schief. Abschnitte, die mehrmals vorkommen, werden gemittelt. Verglichen mit
+gedruckten Noten stimmten bei drei Liedern 89, 65 und 93 % der Töne (das zweite mit viel Chor), beim
+Rhythmus 92 bis 96 %. Ohne das Notenmodell sind es 84, 63 und 86 % und 85 bis 88 %.
 
 ## Dateien
 
@@ -169,7 +178,7 @@ notenzeile.js              Notenbild (SVG): Melodie-Zeile und Druck in echten No
 klang.js                   Instrumentenklänge
 spieler.js                 Abspielleiste, Original mitlaufen lassen
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
-erkenner.js                Text- und Gesangserkennung im Browser: Modelle, Prüfung, Fortschritt
+erkenner.js                Text-, Gesangs- und Notenerkennung im Browser: Modelle, Prüfung, Fortschritt
 erkenner-arbeiter.js       Die Rechnung dazu im Hintergrund (Web Worker)
 lib/                       Transformers.js 4.3.2 (Apache 2.0), ONNX Runtime Web 1.31.0-dev (MIT)
 serve.js                   Lokaler Server mit Texterkennung und Gesangstrennung

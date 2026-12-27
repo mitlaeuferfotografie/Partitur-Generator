@@ -253,7 +253,8 @@ window.PG = window.PG || {};
 
   // Wer rechnet: "server" (lokales Programm), "browser" (erkenner.js) oder null
   let textWeg = null, trennWeg = null;
-  let fehlt = { text: false, gesang: false }; // Modell für den Browser noch nicht geladen
+  let fehlt = { text: false, gesang: false, noten: false }; // Modell für den Browser noch nicht geladen
+  let notenGehen = false; // der Browser kann das Notenmodell rechnen, auch wenn der Server den Gesang trennt
   let kannTrennen = false; // der Gesang lässt sich vom Lied trennen
   let stereoHolen = null; // liefert die Aufnahme als [links, rechts] mit 44100 Hz
   let gesang = null; // Verlauf der gesungenen Tonhöhe (melodie.js)
@@ -275,14 +276,17 @@ window.PG = window.PG || {};
     kannTrennen = !!trennWeg;
     fehlt = {
       text: textWeg === "browser" && !(await PG.Erkenner.vorhanden("text")),
-      gesang: trennWeg === "browser" && !(await PG.Erkenner.vorhanden("gesang"))
+      gesang: trennWeg === "browser" && !(await PG.Erkenner.vorhanden("gesang")),
+      noten: !gruende.text && !(await PG.Erkenner.vorhanden("noten"))
     };
+    notenGehen = !gruende.text;
     $("musik-text-feld").hidden = !textWeg;
     $("musik-melodie-feld").hidden = !trennWeg;
     $("musik-text").checked = !!textWeg && !fehlt.text;
-    $("musik-melodie").checked = !!trennWeg && !fehlt.gesang;
-    [["text", "text"], ["melodie", "gesang"]].forEach(function (p) {
-      $("musik-" + p[0] + "-laden").textContent = fehlt[p[1]] ? "(einmalig " + PG.Erkenner.megabyte(p[1]) + " MB laden)" : "";
+    $("musik-melodie").checked = !!trennWeg && !fehlt.gesang && !fehlt.noten;
+    [["text", ["text"]], ["melodie", ["gesang", "noten"]], ["stimme", ["noten"]]].forEach(function (p) {
+      const laden = p[1].filter(function (art) { return fehlt[art]; });
+      $("musik-" + p[0] + "-laden").textContent = laden.length ? "(einmalig " + PG.Erkenner.megabyte(laden) + " MB laden)" : "";
     });
     dauerZeigen();
   }
@@ -291,15 +295,16 @@ window.PG = window.PG || {};
   }
 
   function dauerZeigen() {
+    $("musik-nachweis").hidden = !(notenGehen && melodieGewollt());
     if (!textWeg && !trennWeg) {
       $("musik-dauer").textContent = warum;
       return;
     }
-    const melodie = !!trennWeg && $("musik-melodie").checked;
-    const anteil = (textGewollt() ? textWeg === "server" ? 0.4 : 0.55 : 0) + (melodie ? trennWeg === "server" ? 0.9 : 1.2 : 0);
+    const eigene = !!$("musik-gesang").files[0], melodie = !!trennWeg && $("musik-melodie").checked;
+    const anteil = (textGewollt() ? textWeg === "server" ? 0.4 : 0.55 : 0) + (eigene ? 0.35 : melodie ? trennWeg === "server" ? 1.2 : 1.5 : 0);
     const dauer = klangbild ? Math.max(1, Math.round(klangbild.dauer * anteil / 60)) : 0;
     const satz = !anteil ? "" : "Das dauert nach „Weiter“ ungefähr " + dauer + (dauer === 1 ? " Minute." : " Minuten.") + " Du kannst es dann auch überspringen.";
-    const laden = fehlt.text || fehlt.gesang ? " Beim ersten Mal lädt der Browser dafür ein Sprach- oder Musikmodell von Hugging Face (USA) und behält es auf diesem Gerät. Deine Musik wird nicht hochgeladen." : "";
+    const laden = fehlt.text || fehlt.gesang || fehlt.noten && (trennWeg || eigene) ? " Beim ersten Mal lädt der Browser dafür ein Sprach- oder Musikmodell von Hugging Face (USA) und behält es auf diesem Gerät. Deine Musik wird nicht hochgeladen." : "";
     $("musik-dauer").textContent = (satz + laden + (warum && " " + warum)).trim();
   }
 
@@ -343,6 +348,18 @@ window.PG = window.PG || {};
     return Float32Array.from(new Int16Array(bytes.buffer), function (x) { return x / 32768; });
   }
 
+  // Ohne das Modell (kein Netz, zu wenig Speicher) geht es weiter, nur gröber. Darum ist das kein Abbruch.
+  async function notenHoeren() {
+    const nummer = lauf;
+    try {
+      return await PG.Erkenner.noten(stimme, abbruch.signal, function (anteil, art) {
+        if (nummer !== lauf) return;
+        if (art === "rechnen") fehlt.noten = false;
+        ladeStand("Ich schreibe die Noten … " + Math.round(anteil * 100) + " %", anteil, art, fehlt.noten);
+      });
+    } catch (fehler) { return undefined; }
+  }
+
   // Läuft nach „Weiter“. Ergebnis: false, wenn der Dialog mit einer Meldung offen bleiben soll.
   async function melodieErkennen() {
     const eigene = $("musik-gesang").files[0];
@@ -353,8 +370,12 @@ window.PG = window.PG || {};
       stimme = eigene ? await A.dekodieren(eigene) : await gesangTrennen();
       if (nummer !== lauf) return false;
       if (Math.abs(stimme.length / A.RATE - klangbild.dauer) > 4) throw new Error("Die Gesangsdatei ist nicht so lang wie das Lied. Gehört sie dazu?");
-      gesang = await PG.Melodie.verlauf(stimme, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
-      return nummer === lauf;
+      const verlauf = await PG.Melodie.verlauf(stimme, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
+      if (nummer !== lauf) return false;
+      if (notenGehen) { verlauf.noten = await notenHoeren(); verlauf.grob = !verlauf.noten; }
+      if (nummer !== lauf) return false;
+      gesang = verlauf;
+      return true;
     } catch (fehler) {
       if (nummer !== lauf) return false;
       beschaeftigt(false);
@@ -739,7 +760,7 @@ window.PG = window.PG || {};
     else dialog.close("ok");
   });
   $("musik-ohne").addEventListener("click", function () { dialog.close("ok"); });
-  $("musik-gesang").addEventListener("change", function () { gesang = null; });
+  $("musik-gesang").addEventListener("change", function () { gesang = null; dauerZeigen(); });
   ["musik-text", "musik-melodie"].forEach(function (id) { $(id).addEventListener("change", dauerZeigen); });
   $("musik-teilen").addEventListener("click", teilen);
   $("musik-verbinden").addEventListener("click", verbinden);

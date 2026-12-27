@@ -1,5 +1,6 @@
-// Rechnet im Hintergrund: Liedtext (Whisper, auf dem Grafikchip oder dem Prozessor) und
-// Gesangstrennung (UVR-MDX-NET, nur Grafikchip). Gestartet von erkenner.js, je Aufgabe ein Arbeiter.
+// Rechnet im Hintergrund: Liedtext (Whisper, auf dem Grafikchip oder dem Prozessor), Gesangstrennung
+// (UVR-MDX-NET, nur Grafikchip) und gesungene Noten (GAME, Prozessor). Gestartet von erkenner.js, je
+// Aufgabe ein Arbeiter.
 import * as ort from "./lib/ort.webgpu.min.mjs";
 
 const LIB = new URL("lib/", import.meta.url).href;
@@ -19,6 +20,8 @@ self.onmessage = async function (e) {
     } else if (a.art === "gesang") {
       const wert = await gesangTrennen(a.links, a.rechts, a.modell);
       postMessage({ art: "ergebnis", nummer: a.nummer, wert: wert }, [wert.buffer]);
+    } else if (a.art === "noten") {
+      postMessage({ art: "ergebnis", nummer: a.nummer, wert: await notenHoeren(a.ton, a.modell) });
     }
   } catch (fehler) {
     postMessage({ art: "fehler", nummer: a.nummer, text: String(fehler && fehler.message || fehler) });
@@ -108,7 +111,8 @@ function fourier(n) {
   };
 }
 
-async function modellHolen(m) {
+// davor: Bytes, die für diese Aufgabe schon geladen sind
+async function modellHolen(m, davor) {
   const lager = await caches.open(m.speicher).catch(function () { return null; });
   const da = lager && await lager.match(m.url);
   if (da) return new Uint8Array(await da.arrayBuffer());
@@ -122,7 +126,7 @@ async function modellHolen(m) {
     if (n + teil.value.length > m.bytes) throw new Error("Das Modell hat eine unerwartete Größe.");
     daten.set(teil.value, n);
     n += teil.value.length;
-    postMessage({ art: "laden", bytes: n });
+    postMessage({ art: "laden", bytes: (davor || 0) + n });
   }
   if (n !== m.bytes) throw new Error("Das Modell wurde nicht vollständig geladen.");
   if (lager) await lager.put(m.url, new Response(daten)).catch(function () { /* kein Platz: nächstes Mal neu laden */ });
@@ -195,4 +199,57 @@ async function gesangTrennen(links, rechts, m) {
     postMessage({ art: "anteil", wert: Math.min(1, Math.max(0, geschrieben) / aus.length) });
   }
   return aus;
+}
+
+// --- Gesungene Noten ----------------------------------------------------------------
+// GAME teilt den Gesang in Noten (segmenter) und bestimmt deren Höhe (estimator). Der Segmentierer
+// verbessert sein Ergebnis in mehreren Schritten; zwei waren im Vergleich so genau wie die üblichen acht.
+
+const STUECK = 16, UEBERLAPP = 2, SCHRITTE = 2; // Sekunden je Stück, Sekunden davor und danach
+
+// ton: nur der Gesang, mono, 22050 Hz. Ergebnis: [{ start, dauer, ton }] in Sekunden und MIDI-Tonhöhe
+async function notenHoeren(ton, m) {
+  const teile = {}, noten = [], RATE = 22050, laenge = ton.length / RATE;
+  let geladen = 0;
+  for (const d of m.dateien) {
+    const daten = await modellHolen({ url: m.url + d.name + ".onnx", bytes: d.bytes, speicher: m.speicher }, geladen);
+    teile[d.name] = await ort.InferenceSession.create(daten, { executionProviders: ["wasm"] });
+    geladen += d.bytes;
+  }
+  postMessage({ art: "bereit" });
+  const zahl = function (x) { return new ort.Tensor("float32", [x], []); }, liste = function (x) { return new ort.Tensor("float32", [x], [1]); };
+  const ganz = function (x, form) { return new ort.Tensor("int64", [BigInt(x)], form); };
+
+  for (let beginn = 0; beginn < laenge; beginn += STUECK) {
+    const von = Math.max(0, beginn - UEBERLAPP), bis = Math.min(laenge, beginn + STUECK + UEBERLAPP);
+    const n = Math.floor((bis - von) * RATE), x = new Float32Array(2 * n), dauer = n / RATE;
+    let spitze = 0;
+    for (let i = 0; i < n; i++) { // das Modell erwartet 44100 Hz
+      const p = ton[von * RATE + i], q = ton[von * RATE + i + 1] || 0;
+      x[2 * i] = p; x[2 * i + 1] = (p + q) / 2;
+      spitze = Math.max(spitze, Math.abs(p));
+    }
+    if (dauer > 0.5 && spitze > 0.003) {
+      const e = await teile.encoder.run({ waveform: new ort.Tensor("float32", x, [1, 2 * n]), duration: liste(dauer) });
+      const bekannt = (await teile.dur2bd.run({ durations: new ort.Tensor("float32", [dauer], [1, 1]), maskT: e.maskT })).boundaries;
+      let grenzen = bekannt;
+      for (let s = 0; s < SCHRITTE; s++) {
+        grenzen = (await teile.segmenter.run({
+          x_seg: e.x_seg, language: ganz(0, [1]), known_boundaries: bekannt, prev_boundaries: grenzen,
+          t: liste(s / SCHRITTE), maskT: e.maskT, threshold: zahl(0.2), radius: ganz(2, [])
+        })).boundaries;
+      }
+      const d = await teile.bd2dur.run({ boundaries: grenzen, maskT: e.maskT });
+      const h = await teile.estimator.run({ x_est: e.x_est, boundaries: grenzen, maskT: e.maskT, maskN: d.maskN, threshold: zahl(0.2) });
+      let zeit = von;
+      for (let i = 0; i < d.durations.data.length; i++) {
+        const lang = d.durations.data[i];
+        // Aus der Überlappung zählt eine Note zu dem Stück, in dem sie beginnt.
+        if (d.maskN.data[i] && h.presence.data[i] && zeit >= beginn && zeit < beginn + STUECK) noten.push({ start: zeit, dauer: lang, ton: h.scores.data[i] });
+        zeit += lang;
+      }
+    }
+    postMessage({ art: "anteil", wert: Math.min(1, (beginn + STUECK) / laenge) });
+  }
+  return noten;
 }

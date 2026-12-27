@@ -41,6 +41,9 @@
   Häkchen laden, Größe nennen, einmal laden und behalten. Kein Server, keine Musik hochladen.
   In `lib/transformers.web.min.js` sind nur die beiden ONNX-Importe auf `./ort.webgpu.min.mjs`
   umgeschrieben. `trennen.py` und `erkenner-arbeiter.js` rechnen dasselbe, Änderungen in beiden machen.
+- Notenmodell GAME (Entscheidung der Lehrkraft vom 27.12.2026): kostenlos, aber nur nicht kommerziell
+  (CC BY-NC-SA 4.0). Namensnennung im Dialog behalten, Modelldateien nicht ins Repo. SwiftF0 und Basic Pitch
+  sind getestet und brachten nichts.
 - Melodie-Zeile: Die Gewichte in `melodie.js` sind an drei Liedern mit gedruckten Noten geprüft
-  (richtige Töne 84, 63 und 86 %, vorher 57, 29 und 78 %). Vor Änderungen dort neu messen. Die Noten
+  (richtige Töne 89, 65 und 93 %, ohne GAME 84, 63 und 86 %). Vor Änderungen dort neu messen. Die Noten
   sind geschützt und gehören nicht ins Repo. Silben werden vor der Melodie gesetzt, sie geben ihr den Rhythmus.

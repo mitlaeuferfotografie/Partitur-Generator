@@ -887,7 +887,8 @@
       if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
       if (importMusik.youtube) PG.Animation.videoMerken(importMusik.youtube);
     }
-    ersetzen(neu, ohneStimme ? "Partitur erstellt. Eine gesungene Melodie war nicht zu erkennen." : "Partitur erstellt.", true);
+    ersetzen(neu, ohneStimme ? "Partitur erstellt. Eine gesungene Melodie war nicht zu erkennen."
+      : importMusik && importMusik.gesang && importMusik.gesang.grob ? "Partitur erstellt. Die Melodie ist gröber als sonst, das Notenmodell ließ sich nicht laden." : "Partitur erstellt.", true);
     $("import-text").value = "";
     $("import-titel").value = "";
   });

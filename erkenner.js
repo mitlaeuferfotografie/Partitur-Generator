@@ -20,11 +20,19 @@ window.PG = window.PG || {};
     url: HF + "Politrees/UVR_resources/resolve/929e057b81aa49bc2e6490bef8671f47b2c120f6/models/MDXNet/UVR-MDX-NET-Inst_HQ_3.onnx",
     geraet: "webgpu", speicher: SPEICHER, bytes: 66759214
   };
+  // GAME von Team OpenVPI, unveränderte Dateien der Fassung 1.0.3, nur nicht kommerziell (CC BY-NC-SA 4.0)
+  const NOTEN = {
+    url: HF + "aaatmy/game-small-onnx/resolve/da403f8b7740260d2833cad59a429439805fab53/", speicher: SPEICHER,
+    dateien: [{ name: "encoder", bytes: 10805372 }, { name: "segmenter", bytes: 20906659 }, { name: "estimator", bytes: 19335163 },
+      { name: "dur2bd", bytes: 2632 }, { name: "bd2dur", bytes: 4569 }]
+  };
+  NOTEN.bytes = NOTEN.dateien.reduce(function (n, d) { return n + d.bytes; }, 0);
   const RECHENWERK = 27e6; // lib/*.wasm, kommt von der App-Seite
   let TEXT = AUF_PROZESSOR;
 
   function dateien(art) {
     if (art === "gesang") return [GESANG.url];
+    if (art === "noten") return NOTEN.dateien.map(function (d) { return NOTEN.url + d.name + ".onnx"; });
     return TEXT.dateien.map(function (d) { return HF + TEXT.name + "/resolve/" + TEXT.fassung + "/onnx/" + d + ".onnx"; });
   }
 
@@ -50,7 +58,10 @@ window.PG = window.PG || {};
     } catch (e) { return false; }
   }
 
-  function megabyte(art) { return Math.round(((art === "text" ? TEXT : GESANG).bytes + RECHENWERK) / 1e7) * 10; }
+  function megabyte(arten) {
+    const bytes = arten.reduce(function (n, art) { return n + { text: TEXT, gesang: GESANG, noten: NOTEN }[art].bytes; }, RECHENWERK);
+    return Math.round(bytes / 1e7) * 10;
+  }
 
   function arbeiter(signal, laden) {
     const w = new Worker("erkenner-arbeiter.js", { type: "module" });
@@ -121,5 +132,14 @@ window.PG = window.PG || {};
     finally { a.ende(); }
   }
 
-  PG.Erkenner = { pruefen: pruefen, vorhanden: vorhanden, megabyte: megabyte, text: text, gesang: gesang };
+  // stimme: nur der Gesang, 22050 Hz. Ergebnis: [{ start, dauer, ton }] in Sekunden und MIDI-Tonhöhe
+  async function noten(stimme, signal, melden) {
+    behalten();
+    const a = arbeiter(signal, ladeMelder(NOTEN, melden)), ton = Float32Array.from(stimme);
+    a.beiAnteil(function (wert) { melden(wert, "rechnen"); });
+    try { return await a.schicken({ art: "noten", ton: ton, modell: NOTEN }, [ton.buffer]); }
+    finally { a.ende(); }
+  }
+
+  PG.Erkenner = { pruefen: pruefen, vorhanden: vorhanden, megabyte: megabyte, text: text, gesang: gesang, noten: noten };
 })(window.PG);
