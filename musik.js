@@ -11,6 +11,7 @@ window.PG = window.PG || {};
 
   let datei = null, klangbild = null, audio = null, optionen = null;
   let ergebnis = null; // { bpm, taktart, takte: [{zeit, text}], teile: [{start, laenge, art, typ}], ende }
+  let ton = null, woerter = null; // ton: Aufnahme in 22050 Hz, woerter: [{ text, zeit }]
   let von = 0, bis = 0, gewaehlt = 0, bild = 0, aktiv = -1, geklickt = 0, lauf = 0;
 
   function status(text) { $("musik-status").textContent = text; }
@@ -23,6 +24,7 @@ window.PG = window.PG || {};
     datei = neu;
     $("musik-ergebnis").hidden = true;
     $("musik-ok").disabled = true;
+    $("musik-text").disabled = false;
     $("musik-balken").hidden = false;
     $("musik-balken").value = 0;
     status("Ich höre mir „" + datei.name + "“ an …");
@@ -31,6 +33,7 @@ window.PG = window.PG || {};
       const m = await A.merkmale(toene, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
       if (nummer !== lauf) return;
       klangbild = m;
+      ton = toene;
       optionen = { tempoFaktor: 1, taktart: 0, versatz: 0 };
       auswerten();
       audio = new Audio(URL.createObjectURL(datei));
@@ -44,9 +47,10 @@ window.PG = window.PG || {};
 
   function auswerten() {
     const e = A.auswerten(klangbild, optionen);
+    const tonart = A.tonart(e.takte);
     ergebnis = {
       bpm: e.bpm, taktart: e.taktart, teile: e.teile, ende: e.ende,
-      takte: e.takte.map(function (t) { return { zeit: t.zeit, text: A.taktText(t.akkorde) }; })
+      takte: e.takte.map(function (t) { return { zeit: t.zeit, text: A.taktText(t.akkorde, tonart) }; })
     };
     typenVorschlagen(ergebnis.teile);
     von = 0;
@@ -69,6 +73,95 @@ window.PG = window.PG || {};
     teile.forEach(function (t) { t.typ = typen[t.art]; });
   }
 
+  // --- Liedtext heraushören (nur mit dem lokalen Server) ---------------------------
+
+  const LAENGE = 29, SCHRITT = 25; // Sekunden: Stücke überlappen sich, damit kein Wort zerschnitten wird
+
+  async function textServerSuchen() {
+    let bereit = false;
+    try { bereit = location.protocol !== "file:" && (await (await fetch("/api/text")).json()).bereit; } catch (e) { /* kein lokaler Server */ }
+    $("musik-text").hidden = !bereit;
+    $("musik-text-hinweis").hidden = bereit;
+  }
+
+  function alsRohton(beginn) {
+    const n = Math.min(LAENGE * 16000, Math.floor((ton.length / A.RATE - beginn) * 16000));
+    const roh = new Int16Array(n), f = A.RATE / 16000;
+    for (let i = 0; i < n; i++) {
+      const x = beginn * A.RATE + i * f, k = Math.floor(x), r = x - k;
+      roh[i] = Math.max(-1, Math.min(1, ton[k] * (1 - r) + (ton[k + 1] || 0) * r)) * 32767;
+    }
+    return roh;
+  }
+
+  async function textErkennen() {
+    const nummer = lauf, knopf = $("musik-text");
+    const anfang = Math.max(0, ergebnis.takte[von].zeit - 1), ende = Math.min(ton.length / A.RATE, ergebnis.ende);
+    const stuecke = [];
+    for (let t = anfang; t < ende - 1; t += SCHRITT) stuecke.push(t);
+    const funde = [];
+    let naechstes = 0, fertig = 0;
+    const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten. Das dauert etwa so lange wie das Lied."); };
+    knopf.disabled = true;
+    $("musik-balken").hidden = false;
+    $("musik-balken").value = 0;
+    melden();
+    async function arbeiter() {
+      while (naechstes < stuecke.length && nummer === lauf) {
+        const i = naechstes++, beginn = stuecke[i];
+        const antwort = await fetch("/api/text", { method: "POST", body: alsRohton(beginn), signal: abbruch.signal });
+        const daten = await antwort.json();
+        if (!antwort.ok) throw new Error(daten.fehler);
+        // In der Überlappung gilt bis zur Mitte das frühere, danach das spätere Stück.
+        const ab = i ? beginn + (LAENGE - SCHRITT) / 2 : -1;
+        const bisZeit = i + 1 < stuecke.length ? stuecke[i + 1] + (LAENGE - SCHRITT) / 2 : Infinity;
+        funde[i] = daten.map(function (w) { return { text: w.text, zeit: beginn + w.start / 1000 }; })
+          .filter(function (w) { return w.zeit >= ab && w.zeit < bisZeit; });
+        fertig++;
+        if (nummer === lauf) { $("musik-balken").value = fertig / stuecke.length; melden(); }
+      }
+    }
+    abbruch = new AbortController();
+    try {
+      await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+      if (nummer !== lauf) return;
+      woerter = saeubern(funde.flat());
+      zeichnen();
+      status(woerter.length ? woerter.length + " Wörter gehört. Verbessern kannst du sie im nächsten Schritt." : "Ich höre in dieser Aufnahme keinen Gesang.");
+    } catch (fehler) {
+      abbruch.abort();
+      if (nummer === lauf) status(fehler.message || "Die Texterkennung ist fehlgeschlagen.");
+    } finally {
+      if (nummer === lauf) { knopf.disabled = false; $("musik-balken").hidden = true; }
+    }
+  }
+  let abbruch = null;
+
+  // Entfernt Regieangaben wie [Musik] und doppelt gehörte Wörter an den Nahtstellen.
+  function saeubern(liste) {
+    let klammer = false;
+    return liste.filter(function (w) {
+      if (/[[(*♪]/.test(w.text)) klammer = true;
+      const raus = klammer || !/[a-zäöüß]/i.test(w.text);
+      if (/[\])*♪]/.test(w.text)) klammer = false;
+      return !raus;
+    }).filter(function (w, i, alle) {
+      const davor = alle[i - 1];
+      return !davor || w.zeit - davor.zeit > 0.15 || w.text.toLowerCase() !== davor.text.toLowerCase();
+    });
+  }
+
+  function woerterMitSchlag() {
+    if (!woerter) return null;
+    return A.woerterAnlegen(klangbild, woerter, ergebnis.takte.map(function (t) { return t.zeit; }).concat(ergebnis.ende), ergebnis.taktart);
+  }
+  function textZwischen(gesetzt, vonTakt, bisTakt) {
+    const t = gesetzt.filter(function (w) { return w.schlag >= vonTakt * ergebnis.taktart && w.schlag < bisTakt * ergebnis.taktart; })
+      .map(function (w) { return w.text; }).join(" ");
+    // Einzelne Wörter wie „Es“ oder „Am“ würden sonst als Akkord gelesen.
+    return /^[A-H]\S{0,3}$/.test(t) ? t.toLowerCase() : t;
+  }
+
   // --- Anzeigen ------------------------------------------------------------------
 
   function teilVon(takt) { return ergebnis.teile.find(function (t) { return takt >= t.start && takt < t.start + t.laenge; }); }
@@ -76,7 +169,7 @@ window.PG = window.PG || {};
 
   function zeichnen() {
     const liste = $("musik-teile");
-    const oben = liste.scrollTop;
+    const oben = liste.scrollTop, gesetzt = woerterMitSchlag();
     liste.replaceChildren();
     ergebnis.teile.forEach(function (teil) {
       const kasten = el("div", "musik-teil");
@@ -90,6 +183,8 @@ window.PG = window.PG || {};
       const takte = el("div", "musik-takte");
       for (let i = teil.start; i < teil.start + teil.laenge; i++) takte.appendChild(taktKnopf(i));
       kasten.append(wahl, takte);
+      const text = gesetzt && textZwischen(gesetzt, teil.start, teil.start + teil.laenge);
+      if (text) kasten.appendChild(el("p", "musik-worte", text));
       liste.appendChild(kasten);
     });
     liste.scrollTop = oben;
@@ -233,15 +328,19 @@ window.PG = window.PG || {};
   // --- Übernehmen ----------------------------------------------------------------------
 
   // Schreibt das Erkannte als Akkordtext; daraus baut der Import die Partitur.
-  function alsText() {
+  function alsText(gesetzt) {
     const zeilen = [];
     ergebnis.teile.forEach(function (teil) {
-      const takte = [];
-      for (let i = Math.max(von, teil.start); i <= Math.min(bis, teil.start + teil.laenge - 1); i++) takte.push(ergebnis.takte[i].text);
+      const takte = [], erster = Math.max(von, teil.start);
+      for (let i = erster; i <= Math.min(bis, teil.start + teil.laenge - 1); i++) takte.push(ergebnis.takte[i].text);
       if (!takte.length) return;
       if (zeilen.length) zeilen.push("");
       zeilen.push("[" + teil.typ + "]");
-      for (let i = 0; i < takte.length; i += 4) zeilen.push("| " + takte.slice(i, i + 4).join(" | ") + " |");
+      for (let i = 0; i < takte.length; i += 4) {
+        zeilen.push("| " + takte.slice(i, i + 4).join(" | ") + " |");
+        const text = gesetzt && textZwischen(gesetzt, erster + i, erster + Math.min(i + 4, takte.length));
+        if (text) zeilen.push(text);
+      }
     });
     return zeilen.join("\n");
   }
@@ -252,7 +351,10 @@ window.PG = window.PG || {};
       audio.pause();
       URL.revokeObjectURL(audio.src);
     }
+    if (abbruch) abbruch.abort();
     audio = null;
+    ton = null;
+    woerter = null;
     klangbild = null;
     ergebnis = null;
   }
@@ -265,6 +367,7 @@ window.PG = window.PG || {};
     $("musik-ok").disabled = true;
     status("Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
+    textServerSuchen();
   }
 
   ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", oeffnen); });
@@ -285,6 +388,7 @@ window.PG = window.PG || {};
   $("musik-akkorde").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); this.blur(); }
   });
+  $("musik-text").addEventListener("click", textErkennen);
   $("musik-teilen").addEventListener("click", teilen);
   $("musik-verbinden").addEventListener("click", verbinden);
   $("musik-von").addEventListener("click", function () { von = gewaehlt; bis = Math.max(bis, von); zeichnen(); });
@@ -293,9 +397,11 @@ window.PG = window.PG || {};
     lauf++;
     if (dialog.returnValue === "ok" && ergebnis) {
       const zeiten = ergebnis.takte.slice(von, bis + 1).map(function (t) { return t.zeit; });
+      const gesetzt = woerterMitSchlag();
       PG.App.importOeffnen({
-        text: alsText(), taktart: ergebnis.taktart + "/4", titel: datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
-        datei: datei, zeiten: zeiten
+        text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
+        datei: datei, zeiten: zeiten,
+        woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });
     }
     aufraeumen();

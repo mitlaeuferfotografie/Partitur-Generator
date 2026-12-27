@@ -26,7 +26,7 @@ window.PG = window.PG || {};
     if (/aug|\+/.test(art)) quinte = 8;
     if (/sus2/.test(art)) terz = 2;
     else if (/sus/.test(art)) terz = 5;
-    return { name: text, grund: (grund + 12) % 12, toene: [0, terz, quinte] };
+    return { name: text, zusatz: art, grund: (grund + 12) % 12, toene: [0, terz, quinte] };
   }
 
   function istAkkordzeile(zeile) {
@@ -86,10 +86,23 @@ window.PG = window.PG || {};
     return {};
   }
 
+  // Steht nirgends ein H, ist „B“ mehrdeutig: deutsch der Ton unter dem H, englisch das H selbst.
+  // Dann entscheidet, was besser zur Tonart passt: in F-Dur das deutsche B, in E-Dur das H.
+  function klingtNachB(akkordtext) {
+    if (!/(^|[\s|/])B(?!b|♭)/.test(akkordtext) || /(^|[\s|/])(Bb|B♭)/.test(akkordtext)) return false;
+    const H = PG.Harmonie;
+    const passt = [false, true].map(function (deutsch) {
+      const akkorde = akkordtext.split(/[\s|:]+/).map(function (w) { return leseAkkord(w, deutsch); }).filter(Boolean)
+        .map(function (a) { return { grund: a.grund, art: H.artVon(a), gewicht: 1 }; });
+      return H.passung(akkorde, H.tonartAus(akkorde));
+    });
+    return passt[1] > passt[0];
+  }
+
   function zerlege(text) {
     const zeilen = text.replace(/\r/g, "").replace(/\u00a0/g, " ").split("\n");
     const akkordtext = zeilen.filter(istAkkordzeile).join(" ") + " " + (text.match(/\[[^\]\n]+\]/g) || []).join(" ").replace(/[[\]]/g, " ");
-    const deutsch = /(^|[\s|/])H(?=[m\d\s|/]|$)/.test(akkordtext);
+    const deutsch = /(^|[\s|/])H(?=[m\d\s|/]|$)/.test(akkordtext) || klingtNachB(akkordtext);
 
     let titel = "";
     let hatKoepfe = false;
@@ -268,13 +281,14 @@ window.PG = window.PG || {};
 
       let start = 0;
       let klingt = null;
-      const schlaege = [];
+      const schlaege = [], klang = []; // klang: der Akkord jedes Schlags, auch wenn niemand anschlägt
       const textzeilen = [];
       a.zeilen.forEach(function (z) {
         const takte = z.felder ? z.felder.length : z.text ? proZeile : Math.max(1, z.akkorde.length);
         const plan = akkordPlan(z, takte, vpt);
         for (let i = 0; i < takte * vpt; i++) {
           if (plan[i]) klingt = plan[i].pause ? null : plan[i];
+          klang.push(klingt && Object.assign({}, klingt, { grund: (klingt.grund + optionen.transponieren + 24) % 12 }));
           schlaege.push(klingt && (plan[i] || spielt(i % vpt, vpt)) ? klingt : null);
         }
         if (z.text) textzeilen.push({ text: z.text, start: start, laenge: takte * vpt });
@@ -291,6 +305,7 @@ window.PG = window.PG || {};
           id: M.neueId("baustein"), typ: a.typ, name: a.typ, laengeTakte: laengeTakte,
           laengeViertel: laengeTakte * vpt, texte: [], zellen: {}, _folge: folge
         };
+        if (klang.some(Boolean)) b.akkorde = PG.Harmonie.alsTakte(klang.slice(0, laengeTakte * vpt), vpt, 0);
         lied.stimmen.forEach(function (s, nr) {
           b.zellen[s.id] = schlaege.map(function (akkord) {
             if (!akkord) return null;
@@ -325,6 +340,11 @@ window.PG = window.PG || {};
     });
     lied.bausteine.forEach(function (b) { delete b._folge; });
     M.syncZellen(lied);
+    // Akkordnamen erst jetzt passend zur Tonart schreiben, sie steht nach allen Abschnitten fest.
+    const tonart = PG.Harmonie.tonartVon(lied);
+    lied.bausteine.forEach(function (b) {
+      if (b.akkorde) b.akkorde = PG.Harmonie.alsTakte(PG.Harmonie.ausTakten(b.akkorde, b.laengeTakte, vpt), vpt, tonart);
+    });
 
     return {
       lied: lied,
@@ -335,5 +355,51 @@ window.PG = window.PG || {};
     };
   }
 
-  PG.Import = { bauen: bauen, zerlege: zerlege, leseAkkord: leseAkkord };
+  // Rückt die Silben eines gebauten Lieds auf die Schläge, auf denen sie gesungen werden.
+  // woerter: [{ text, schlag }] ab Takt 1. Geänderte Wörter werden dazwischen verteilt.
+  function silbenSetzen(lied, woerter) {
+    const M = PG.Model, erledigt = new Set();
+    const rein = function (t) { return t.toLowerCase().replace(/[^a-zäöüß0-9]/g, ""); };
+    let start = 0;
+    M.zeitachse(lied).forEach(function (e) {
+      const b = e.baustein, von = start, text = b.texte[e.textIndex];
+      start += b.laengeViertel;
+      if (!text || erledigt.has(text)) return;
+      erledigt.add(text);
+      const gehoert = woerter.filter(function (w) { return w.schlag >= von && w.schlag < start; });
+      const gruppen = [];
+      text.silben.forEach(function (s, i) {
+        if (i && text.silben[i - 1].text.endsWith("-")) gruppen[gruppen.length - 1].push(s);
+        else gruppen.push([s]);
+      });
+      const namen = gruppen.map(function (g) { return rein(g.map(function (s) { return s.text; }).join("")); });
+      const n = namen.length, m = gehoert.length;
+      const laenge = Array.from({ length: n + 1 }, function () { return new Int32Array(m + 1); });
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) {
+        laenge[i][j] = namen[i] === rein(gehoert[j].text) ? laenge[i + 1][j + 1] + 1 : Math.max(laenge[i + 1][j], laenge[i][j + 1]);
+      }
+      const ort = new Array(n).fill(null);
+      for (let i = 0, j = 0; i < n && j < m;) {
+        if (namen[i] === rein(gehoert[j].text)) { ort[i++] = gehoert[j++].schlag - von; }
+        else if (laenge[i + 1][j] >= laenge[i][j + 1]) i++;
+        else j++;
+      }
+      if (ort.every(function (o) { return o === null; })) return;
+      for (let i = 0; i < n; i++) {
+        if (ort[i] !== null) continue;
+        let ende = i;
+        while (ende < n && ort[ende] === null) ende++;
+        const a = i ? ort[i - 1] : Math.max(0, ort[ende] - (ende - i)), z = ende < n ? ort[ende] : b.laengeViertel;
+        const teile = ende - i + (i ? 1 : 0);
+        for (let k = i; k < ende; k++) ort[k] = a + (z - a) * (k - i + (i ? 1 : 0)) / teile;
+      }
+      gruppen.forEach(function (g, i) {
+        const platz = (i + 1 < n ? ort[i + 1] : b.laengeViertel) - ort[i];
+        const schritt = Math.min(1, platz / g.length);
+        g.forEach(function (s, k) { s.position = Math.round(Math.min(b.laengeViertel - 0.1, ort[i] + k * schritt) * 100) / 100; });
+      });
+    });
+  }
+
+  PG.Import = { silbenSetzen: silbenSetzen, bauen: bauen, zerlege: zerlege, leseAkkord: leseAkkord };
 })();

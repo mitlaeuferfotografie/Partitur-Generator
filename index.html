@@ -41,6 +41,7 @@
           <select id="lied-zeile"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select>
         </label>
       </div>
+      <label class="feld" title="Bestimmt, ob Halbtöne mit ♯ oder ♭ heißen">Tonart <select id="lied-tonart"></select></label>
       <label class="feld" id="feld-auftakt-text">Text im Auftakt <input type="text" id="lied-auftakt-text" placeholder="z. B. Es"></label>
       <label class="feld">Ansicht
         <select id="lied-ansicht">
@@ -76,7 +77,8 @@
   <main>
     <div class="werkzeuge" id="werkzeuge">
       <div id="toene" class="toene" role="group" aria-label="Ton wählen"></div>
-      <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-pressed="false">♯ Halbtöne</button>
+      <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-pressed="false">♯/♭ Halbtöne</button>
+      <button type="button" id="btn-akkorde" class="knopf knopf-klein">Akkordstimmen …</button>
       <button type="button" id="btn-radierer" class="knopf knopf-klein" aria-pressed="false">Radierer</button>
       <span class="hinweis">Kästchen antippen oder darüberwischen. Instrument links antippen für fertige Muster.</span>
       <span class="abstand"></span>
@@ -141,6 +143,33 @@
   </form>
 </dialog>
 
+<dialog id="dialog-akkorde" class="dialog dialog-breit">
+  <form method="dialog">
+    <h2>Akkordstimmen</h2>
+    <p>Die App schreibt passende Töne in die Boomwhacker-Stimmen. Prüfe zuerst die Akkorde: Ein Feld zwischen den Strichen ist ein Takt, „–“ heißt Pause. Ein leeres Feld lässt den Baustein unverändert. Tonart: <span id="akkorde-tonart"></span>.</p>
+    <div class="import-spalten">
+      <div id="akkorde-bausteine" class="akkorde-bausteine"></div>
+      <div>
+        <div id="akkorde-stimmen" class="feldreihe"></div>
+        <label class="feld">Rhythmus
+          <select id="akkorde-rhythmus">
+            <option value="bisher">wie bisher (neue Stimmen spielen mit der ersten)</option>
+            <option value="eins">auf Schlag 1</option>
+            <option value="halbe">auf Schlag 1 und 3</option>
+            <option value="alle">auf jedem Schlag</option>
+            <option value="wechsel">im Wechsel (Grundton auf 1 und 3, die anderen auf 2 und 4)</option>
+          </select>
+        </label>
+        <div id="akkorde-vorschau" class="import-vorschau" aria-live="polite"></div>
+      </div>
+    </div>
+    <div class="knopfreihe rechts">
+      <button type="submit" value="abbrechen" class="knopf" formnovalidate>Abbrechen</button>
+      <button type="submit" value="ok" id="akkorde-ok" class="knopf knopf-haupt">Stimmen schreiben</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dialog-druck" class="dialog">
   <form method="dialog">
     <h2>Drucken</h2>
@@ -171,6 +200,10 @@
         <button type="button" id="musik-doppelt" class="knopf knopf-klein" title="Halb so lange Takte">doppelt so schnell</button>
         <select id="musik-taktart" aria-label="Taktart"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select>
         <button type="button" id="musik-eins" class="knopf knopf-klein">„1“ einen Schlag später</button>
+      </div>
+      <div class="musik-werkzeug">
+        <button type="button" id="musik-text" class="knopf" hidden>Liedtext heraushören</button>
+        <small id="musik-text-hinweis" hidden>Den Liedtext erkennt die App nur, wenn sie auf deinem Computer über „Partitur-Generator starten“ läuft.</small>
       </div>
       <div id="musik-teile" class="musik-teile"></div>
       <div class="musik-werkzeug">
@@ -245,6 +278,7 @@
 <script src="data/boomwhacker-farben.js"></script>
 <script src="model.js"></script>
 <script src="data/beispiel-lied.js"></script>
+<script src="harmonie.js"></script>
 <script src="import.js"></script>
 <script src="render.js"></script>
 <script src="print.js"></script>

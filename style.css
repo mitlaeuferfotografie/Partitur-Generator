@@ -205,6 +205,11 @@ button.instrument:hover { background: var(--flaeche); }
 .tonliste { display: flex; flex-wrap: wrap; gap: 4px; }
 .tonliste span { min-width: 32px; padding: 4px 6px; border-radius: 6px; text-align: center; font-weight: 700; }
 
+.akkorde-bausteine { max-height: 56vh; overflow-y: auto; padding-right: 6px; }
+.akkorde-bausteine textarea { font-family: ui-monospace, Consolas, monospace; font-size: 15px; line-height: 1.5; resize: vertical; }
+.warnung { color: #b42318; }
+.akkorde-reihe { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin-top: 6px; }
+
 /* --- Tafel --- */
 
 body.tafel { background: var(--papier); overflow: hidden; }
@@ -238,6 +243,7 @@ body.tafel #partitur * { cursor: default; pointer-events: none; }
 }
 .musik-takt small { position: absolute; top: 0; left: 5px; font-size: 10px; font-weight: 500; color: var(--leise); }
 .musik-takt span { flex: 1; min-width: 0; display: grid; place-items: center; border-radius: 4px; overflow: hidden; }
+.musik-worte { grid-column: 2; margin: 0; font-size: 14px; color: var(--leise); }
 .musik-takt.aus { opacity: .3; }
 .musik-takt.gewaehlt { border-color: var(--akzent); }
 .musik-takt.klingt { box-shadow: 0 0 0 3px #ffd84d; background: #ffd84d; }

@@ -199,6 +199,7 @@ window.PG = window.PG || {};
       titel: "",
       taktart: "4/4",
       auftaktBaustein: null,
+      tonart: null, // null = automatisch, sonst 0–23 (siehe harmonie.js)
       tonnameAnzeigen: true,
       ansicht: "ausgeschrieben",
       takteProZeile: 4,
@@ -377,6 +378,8 @@ window.PG = window.PG || {};
     if (roh.ansicht === "kompakt") lied.ansicht = "kompakt";
     lied.takteProZeile = begrenze(parseInt(roh.takteProZeile, 10) || 4, 1, 8);
 
+    if (Number.isInteger(roh.tonart) && roh.tonart >= 0 && roh.tonart < 24) lied.tonart = roh.tonart;
+
     const stimmen = roh.stimmen.slice(0, PG.MAX_STIMMEN).filter(function (s) { return PG.instrumentById(s.instrument); });
     if (stimmen.length) {
       lied.stimmen = stimmen.map(function (s) {
@@ -404,10 +407,12 @@ window.PG = window.PG || {};
     lied.bausteine = roh.bausteine.map(function (b) {
       const takte = begrenze(parseInt(b.laengeTakte, 10) || 1, 1, PG.MAX_TAKTE);
       const typ = PG.TYPEN.includes(b.typ) ? b.typ : "Strophe";
-      return {
+      const neu = {
         id: String(b.id), typ: typ, name: String(b.name || typ), laengeTakte: takte,
         laengeViertel: takte * viertelProTakt(lied.taktart), texte: texteVon(b), zellen: b.zellen || {}
       };
+      if (Array.isArray(b.akkorde)) neu.akkorde = b.akkorde.slice(0, PG.MAX_TAKTE).map(String);
+      return neu;
     });
     if (roh.auftaktBaustein) {
       auftaktSetzen(lied, parseInt(roh.auftaktBaustein.laengeViertel, 10));

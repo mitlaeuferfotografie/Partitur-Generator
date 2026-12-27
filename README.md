@@ -21,10 +21,16 @@ Fachlicher Hintergrund und Entscheidungen stehen in
   (Grundton oder ganzer Dreiklang, auf Wunsch transponiert)
 - **Aus Musikdatei:** Tempo, Taktanfänge, Akkorde und wiederkehrende Teile werden
   aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
-  Text wird nicht erkannt. Die Animation ist danach gleich synchron
+  Auf dem eigenen Computer hört die App auch den Liedtext heraus (siehe unten).
+  Die Animation ist danach gleich synchron
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
   mehreren Textstrophen und freiem Ablauf; Taktarten 2/4, 3/4, 4/4, Auftakt
 - Bis zu 3 Stimmen aus 28 Instrumenten mit eigenen SVG-Symbolen
+- **Akkordstimmen:** schreibt Grundton, Terz oder Quinte der Akkorde in die
+  Boomwhacker-Stimmen, im bisherigen oder einem neuen Rhythmus. Die Akkorde kommen
+  aus dem Import oder werden aus den Grundtönen erraten und lassen sich ändern
+- **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
+  wird erkannt und lässt sich unter „1. Lied“ festlegen
 - Kästchen antippen oder darüberwischen, fertige Begleitmuster über das
   Instrument links, Rückgängig/Wiederholen (Strg+Z / Strg+Y)
 - Punkt-, Schwebe- und Bewegungsklang mit Anschlag und Stopp: Bei Schwebe- und
@@ -43,12 +49,21 @@ dem Gerät. YouTube wird erst geladen, wenn man dort auf „Laden“ klickt.
 
 ## Lokal starten
 
-```bash
-node serve.js
-```
+Doppelklick auf `Partitur-Generator starten.cmd`, oder `node serve.js` und dann
+`http://localhost:5179` öffnen. Bis auf YouTube und Texterkennung funktioniert
+auch ein Doppelklick auf `index.html`.
 
-Dann `http://localhost:5179` öffnen. Bis auf YouTube funktioniert auch ein
-Doppelklick auf `index.html`.
+### Texterkennung einrichten
+
+Nur mit dem lokalen Server, nicht auf GitHub Pages. Nötig sind Node.js, ein
+ffmpeg mit Whisper-Filter (`ffmpeg -filters` zeigt `whisper`) und das Modell
+`ggml-small-q5_1.bin` (190 MB, MIT-Lizenz) von
+<https://huggingface.co/ggerganov/whisper.cpp> im Ordner `modelle/`. Der Ordner
+wird nicht ins Repo aufgenommen. Die Aufnahme bleibt auf dem Computer.
+
+Gemessen an fünf Liedern: je nach Lied 71 bis 95 % der Wörter richtig. Die Wörter
+sitzen (an zwei Liedern gemessen) zu rund 90 % höchstens einen Schlag daneben. Dauer: etwa so
+lange wie das Lied.
 
 ## Dateien
 
@@ -57,12 +72,14 @@ index.html                 Einzige HTML-Seite
 style.css                  Partitur-Maße in cqw (Prozent der Blattbreite)
 model.js                   Datenmodell, Speichern/Laden
 import.js                  Liedtext mit Akkorden -> Lied
+harmonie.js                Tonart, Tonnamen, Akkorde und Akkordstimmen
 render.js                  Partitur als CSS-Raster (ein Raster je System)
 print.js                   Druck-Dialog und Druckblatt
 script.js                  Oberfläche, Kästchen-Eingabe, Tafel
 analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
+serve.js                   Lokaler Server mit Texterkennung
 data/instrumente.js        Instrumentenkatalog
 data/boomwhacker-farben.js Farbkonstanten
 data/beispiel-lied.js      Beispiel „Alle meine Entchen“ (gemeinfrei)

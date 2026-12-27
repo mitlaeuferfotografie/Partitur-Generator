@@ -5,14 +5,10 @@
 // echten Boomwhacker-Set der Lehrkraft abgeglichen werden.
 window.PG = window.PG || {};
 
+// Interne Namen der Töne. Wie ein Halbton auf der Partitur heißt, bestimmt harmonie.js.
 window.PG.NOTENREIHE = [
   "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "H", "c"
 ];
-
-window.PG.NOTENNAMEN = {
-  "C": "C", "C#": "C♯", "D": "D", "D#": "D♯", "E": "E", "F": "F", "F#": "F♯",
-  "G": "G", "G#": "G♯", "A": "A", "A#": "A♯", "H": "H", "c": "c'"
-};
 
 window.PG.BOOMWHACKER_FARBEN = {
   "C": "#e4002b",

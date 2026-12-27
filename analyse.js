@@ -58,7 +58,7 @@ window.PG = window.PG || {};
       const von = Math.max(1, Math.round(f * N / RATE)), bis = Math.max(von + 1, Math.round(f * 1.16 * N / RATE));
       if (!baender.length || baender[baender.length - 1][0] !== von) baender.push([von, bis]);
     }
-    const alle = new Float32Array(anzahl), tief = new Float32Array(anzahl), pegel = new Float32Array(anzahl);
+    const alle = new Float32Array(anzahl), tief = new Float32Array(anzahl), gesang = new Float32Array(anzahl), pegel = new Float32Array(anzahl);
     const a = new Float64Array(N / 2), b = new Float64Array(N / 2);
     let vorher = new Float64Array(baender.length);
     for (let i = 0; i < anzahl; i += 2) {
@@ -67,7 +67,7 @@ window.PG = window.PG || {};
         const t = i + nr;
         if (t >= anzahl) return;
         const jetzt = new Float64Array(baender.length);
-        let fluss = 0, bass = 0;
+        let fluss = 0, bass = 0, stimme = 0;
         baender.forEach(function (band, k) {
           let summe = 0;
           for (let j = band[0]; j < band[1]; j++) summe += mag[j];
@@ -75,15 +75,18 @@ window.PG = window.PG || {};
           jetzt[k] = Math.log1p(summe * 2);
           const plus = Math.max(0, jetzt[k] - vorher[k]);
           fluss += plus;
-          if (band[0] * RATE / N < 160) bass += plus;
+          const f = band[0] * RATE / N;
+          if (f < 160) bass += plus;
+          if (f > 280 && f < 3500) stimme += plus;
         });
         vorher = jetzt;
         alle[t] = fluss;
         tief[t] = bass;
+        gesang[t] = stimme;
       });
       if (i % 2000 === 0) { melden(0.3 * i / anzahl); await pause(); }
     }
-    return { alle: schaerfen(alle), tief: schaerfen(tief), pegel: pegel };
+    return { alle: schaerfen(alle), tief: schaerfen(tief), gesang: schaerfen(gesang), pegel: pegel };
   }
 
   // Zieht den gleitenden Mittelwert ab und bringt alles auf vergleichbare Größe.
@@ -167,7 +170,7 @@ window.PG = window.PG || {};
     const m = melden || function () {};
     const e = await einsaetze(samples, m);
     const t = await tonhoehen(samples, m);
-    return { einsatz: e.alle, tief: e.tief, pegel: e.pegel, klang: t.klang, bass: t.bass, dauer: samples.length / RATE };
+    return { einsatz: e.alle, tief: e.tief, gesang: e.gesang, pegel: e.pegel, klang: t.klang, bass: t.bass, dauer: samples.length / RATE };
   }
 
   // ==========================================================================
@@ -615,16 +618,85 @@ window.PG = window.PG || {};
     return { bpm: Math.round(vpt * 60 / takt * 1000) / 1000, start: runden(zeiten[0]), anker: gleich ? null : zeiten.map(runden) };
   }
 
-  const NAMEN = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "H"];
-  function akkordName(i) { return NAMEN[i % 12] + (i >= 12 ? "m" : ""); }
+  function silbenzahl(wort) { return Math.max(1, (wort.toLowerCase().match(/[aeiouyäöü]+/g) || []).length); }
+
+  // Setzt gehörte Wörter auf das Schlagraster. Die Zeiten der Texterkennung sind nur
+  // ungefähr; Einsätze im Stimmbereich und die Reihenfolge rücken sie zurecht.
+  // woerter: [{ text, zeit }], zeiten: Taktanfänge und Ende. Ergebnis: [{ text, schlag }].
+  function woerterAnlegen(m, woerter, zeiten, vpt) {
+    const takte = zeiten.length - 1;
+    const dauer = (zeiten[takte] - zeiten[0]) / takte / vpt;
+    const teilung = dauer > 0.55 ? 4 : 2; // Achtel, bei langsamem Zählen Sechzehntel
+    const proTakt = vpt * teilung, felder = [];
+    for (let t = 0; t < takte; t++) for (let k = 0; k < proTakt; k++) felder.push(zeiten[t] + (zeiten[t + 1] - zeiten[t]) * k / proTakt);
+    const einsatz = felder.map(function (zeit) {
+      const i = Math.round(zeit / DT);
+      let w = 0;
+      for (let k = -3; k <= 3; k++) w = Math.max(w, m.gesang[i + k] || 0);
+      return Math.min(3, w);
+    });
+    const liste = woerter.filter(function (w) { return w.zeit > zeiten[0] - dauer * 2 && w.zeit < zeiten[takte]; });
+    if (!liste.length) return [];
+    const feldDauer = dauer / teilung, weite = Math.ceil(2.5 * teilung);
+    const lage = liste.map(function (w) {
+      let i = felder.findIndex(function (z) { return z > w.zeit; });
+      if (i < 0) i = felder.length;
+      return i ? i - 1 + (w.zeit - felder[i - 1]) / feldDauer : (w.zeit - felder[0]) / feldDauer;
+    });
+    const kosten = function (i, k) {
+      const d = (k - lage[i]) / teilung;
+      // Nach einem Satzzeichen beginnt es gern auf der „1“, sonst eher auf einem vollen Schlag.
+      const neuerSatz = !i || /[,.!?]$/.test(liste[i - 1].text);
+      const betont = k % proTakt === 0 ? (neuerSatz ? 1 : 0.5) : k % teilung === 0 ? 0.25 : 0;
+      return d * d * (d < 0 ? 2 : 1) - 0.3 * einsatz[k] - betont;
+    };
+    let vorher = new Map();
+    const wege = [];
+    liste.forEach(function (w, i) {
+      const neu = new Map(), weg = new Map(), mitte = Math.round(lage[i]);
+      const noetig = i ? Math.max(1, Math.round(silbenzahl(liste[i - 1].text) * 0.13 / feldDauer)) : 0;
+      for (let k = Math.max(0, mitte - weite); k <= Math.min(felder.length - 1, mitte + weite); k++) {
+        if (!i) { neu.set(k, kosten(i, k)); continue; }
+        let best = Infinity, von = -1;
+        vorher.forEach(function (p, j) {
+          if (j > k) return;
+          const p2 = p + 0.3 / teilung * Math.abs(k - j - (lage[i] - lage[i - 1])) + 2 * Math.max(0, noetig - (k - j)) + (j === k ? 6 : 0);
+          if (p2 < best) { best = p2; von = j; }
+        });
+        if (von >= 0) { neu.set(k, best + kosten(i, k)); weg.set(k, von); }
+      }
+      if (!neu.size) { // Lücke in der Kette: hier neu ansetzen
+        vorher.forEach(function (p, j) { neu.set(j, p + 10); weg.set(j, j); });
+      }
+      vorher = neu;
+      wege.push(weg);
+    });
+    let k = -1, best = Infinity;
+    vorher.forEach(function (p, j) { if (p < best) { best = p; k = j; } });
+    const ergebnis = [];
+    for (let i = liste.length - 1; i >= 0; i--) {
+      ergebnis.unshift({ text: liste[i].text, schlag: k / teilung });
+      if (i) k = wege[i].get(k);
+    }
+    return ergebnis;
+  }
+
+  // tonart bestimmt, ob ein Halbton mit # oder b geschrieben wird
+  function akkordName(i, tonart) { return PG.Harmonie.akkordGrund(i % 12, tonart || 0) + (i >= 12 ? "m" : ""); }
+
+  // takte: [{ akkorde: [0–23 je Schlag] }]
+  function tonart(takte) {
+    return PG.Harmonie.tonartAus(takte.flatMap(function (t) { return t.akkorde; }).filter(Number.isInteger)
+      .map(function (a) { return { grund: a % 12, art: a >= 12 ? "m" : "", gewicht: 1 }; }));
+  }
 
   // Kurzschreibweise eines Taktes: "C", "C G" oder bei ungleicher Aufteilung je Schlag ein Akkord.
-  function taktText(akkorde) {
-    const n = akkorde.map(function (a) { return typeof a === "number" ? akkordName(a) : a; });
+  function taktText(akkorde, tonart) {
+    const n = akkorde.map(function (a) { return typeof a === "number" ? akkordName(a, tonart) : a; });
     if (n.every(function (x) { return x === n[0]; })) return n[0];
     if (n.length === 4 && n[0] === n[1] && n[2] === n[3]) return n[0] + " " + n[2];
     return n.join(" ");
   }
 
-  PG.Analyse = { RATE: RATE, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, akkordName: akkordName, taktText: taktText };
+  PG.Analyse = { RATE: RATE, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
 })();

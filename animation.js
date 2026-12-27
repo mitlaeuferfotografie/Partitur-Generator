@@ -119,8 +119,9 @@ window.PG = window.PG || {};
       schlag += b.laengeViertel;
     });
 
+    const tonart = PG.Harmonie.tonartVon(lied);
     const bahnen = PG.NOTENREIHE.filter(function (t) { return benutzteToene.has(t); }).map(function (t) {
-      return { id: t, name: PG.NOTENNAMEN[t], farbe: PG.BOOMWHACKER_FARBEN[t] };
+      return { id: t, name: PG.Harmonie.tonname(t, tonart), farbe: PG.BOOMWHACKER_FARBEN[t] };
     });
     stimmen.forEach(function (s) {
       if (M.istBoomwhacker(s)) return;

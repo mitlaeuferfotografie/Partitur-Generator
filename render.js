@@ -197,7 +197,7 @@ window.PG = window.PG || {};
     if (M.istBoomwhacker(stimme)) {
       if (!wert.anschlag) return;
       const farbe = PG.BOOMWHACKER_FARBEN[wert.anschlag];
-      const ton = el("div", "ton", opt.grau || lied.tonnameAnzeigen ? PG.NOTENNAMEN[wert.anschlag] : "");
+      const ton = el("div", "ton", opt.grau || lied.tonnameAnzeigen ? PG.Harmonie.tonname(wert.anschlag, opt.tonart) : "");
       if (!opt.grau) {
         ton.style.background = farbe;
         ton.style.color = schriftfarbe(farbe);
@@ -278,6 +278,7 @@ window.PG = window.PG || {};
 
   // opt: { ansicht, interaktiv, stimmenFilter, blass, nurBausteine, grau }
   function renderPartitur(lied, container, opt) {
+    opt = Object.assign({ tonart: PG.Harmonie.tonartVon(lied) }, opt);
     const ansicht = opt.ansicht || lied.ansicht;
     const stimmen = opt.stimmenFilter && !opt.blass
       ? lied.stimmen.filter(function (s) { return opt.stimmenFilter.includes(s.id); }) : lied.stimmen;

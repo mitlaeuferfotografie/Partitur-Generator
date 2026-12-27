@@ -24,7 +24,8 @@
     ["btn-speichern", "btn-drucken", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
     if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: true });
     const hatBoomwhacker = lied.stimmen.some(M.istBoomwhacker);
-    $("toene").hidden = $("btn-halbtoene").hidden = !hatBoomwhacker;
+    $("toene").hidden = $("btn-halbtoene").hidden = $("btn-akkorde").hidden = !hatBoomwhacker;
+    renderToene();
     M.autosave(JSON.stringify(lied));
   }
 
@@ -130,6 +131,8 @@
     $("lied-titel").value = lied.titel;
     $("lied-taktart").value = lied.taktart;
     $("lied-zeile").value = lied.takteProZeile;
+    $("lied-tonart").options[0].text = "automatisch (" + PG.Harmonie.TONARTEN[PG.Harmonie.tonartVon(Object.assign({}, lied, { tonart: null }))] + ")";
+    $("lied-tonart").value = lied.tonart === null ? "" : lied.tonart;
     $("lied-ansicht").value = lied.ansicht;
     $("lied-tonname").checked = lied.tonnameAnzeigen;
     $("lied-neue-zeile").checked = lied.abschnittNeueZeile;
@@ -239,6 +242,9 @@
   $("lied-titel").addEventListener("input", function () { lied.titel = this.value; zeigen(); });
   $("lied-titel").addEventListener("change", fertig);
   $("lied-taktart").addEventListener("change", function () { M.taktartSetzen(lied, this.value); fertig(); });
+  $("lied-tonart").add(new Option("automatisch", ""));
+  PG.Harmonie.TONARTEN.forEach(function (name, i) { $("lied-tonart").add(new Option(name, i)); });
+  $("lied-tonart").addEventListener("change", function () { lied.tonart = this.value === "" ? null : Number(this.value); fertig(); });
   $("lied-auftakt").addEventListener("change", function () { M.auftaktSetzen(lied, Number(this.value)); fertig(); });
   $("lied-auftakt-text").addEventListener("change", function () { M.textSetzen(lied.auftaktBaustein, 0, this.value); fertig(); });
   $("lied-zeile").addEventListener("change", function () { lied.takteProZeile = Number(this.value); fertig(); });
@@ -306,9 +312,10 @@
   let halbtoene = false;
 
   function renderToene() {
+    const tonart = PG.Harmonie.tonartVon(lied);
     const reihe = PG.NOTENREIHE.filter(function (n) { return halbtoene || !n.includes("#"); });
     $("toene").replaceChildren.apply($("toene"), reihe.map(function (n) {
-      const b = el("button", "tonknopf", PG.NOTENNAMEN[n]);
+      const b = el("button", "tonknopf", PG.Harmonie.tonname(n, tonart));
       const farbe = PG.BOOMWHACKER_FARBEN[n];
       b.type = "button";
       b.style.background = farbe;
@@ -425,7 +432,7 @@
       4: [["Schlag 1", [0]], ["Schlag 1 + 3", [0, 2]], ["Schlag 2 + 4", [1, 3]]]
     }[vpt].concat([["Jeder Schlag", [0, 1, 2, 3]]]);
     const kasten = $("muster");
-    const titel = b.name + ": " + s.name + (M.istBoomwhacker(s) ? " mit Ton " + PG.NOTENNAMEN[ton] : "");
+    const titel = b.name + ": " + s.name + (M.istBoomwhacker(s) ? " mit Ton " + PG.Harmonie.tonname(ton, PG.Harmonie.tonartVon(lied)) : "");
     const reihe = el("div", "knopfreihe");
     function wahl(text, aktion) {
       reihe.appendChild(knopf(text, text, function () { aktion(); kasten.hidden = true; fertig(); }));
@@ -465,7 +472,7 @@
       $("import-transponieren").value = "0";
     }
     $("import-hinweis").textContent = importMusik
-      ? "Diese Akkorde stammen aus der Aufnahme. Unter jede Akkordzeile kannst du den Liedtext schreiben (Silben mit Bindestrich trennen). Lass die Anzahl der Takte gleich, dann läuft die Animation synchron zur Musik."
+      ? (importMusik.woerter ? "Der Text ist herausgehört und enthält Fehler: bitte verbessern und Silben mit Bindestrich trennen. " : "") + "Diese Akkorde stammen aus der Aufnahme. Unter jede Akkordzeile kannst du den Liedtext schreiben (Silben mit Bindestrich trennen). Lass die Anzahl der Takte gleich, dann läuft die Animation synchron zur Musik."
       : $("import-hinweis").dataset.text;
     dialog.returnValue = "";
     importVorschau();
@@ -502,14 +509,18 @@
       return;
     }
     kasten.appendChild(el("strong", null, "Benötigte Boomwhackers:"));
-    const toene = el("div", "tonliste");
-    e.toene.forEach(function (n) {
-      const chip = el("span", null, PG.NOTENNAMEN[n]);
+    kasten.appendChild(tonliste(e.toene, PG.Harmonie.tonartVon(e.lied)));
+  }
+
+  function tonliste(toene, tonart) {
+    const liste = el("div", "tonliste");
+    toene.forEach(function (n) {
+      const chip = el("span", null, PG.Harmonie.tonname(n, tonart));
       chip.style.background = PG.BOOMWHACKER_FARBEN[n];
       chip.style.color = PG.Render.schriftfarbe(PG.BOOMWHACKER_FARBEN[n]);
-      toene.appendChild(chip);
+      liste.appendChild(chip);
     });
-    kasten.appendChild(toene);
+    return liste;
   }
 
   ["btn-import", "start-import"].forEach(function (id) {
@@ -522,11 +533,110 @@
     if (importMusik && importMusik.zeiten.length > 1) {
       Object.assign(neu.animation, { quelle: "datei", dateiname: importMusik.datei.name },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
+      if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       PG.Animation.musikMerken(importMusik.datei);
     }
     ersetzen(neu, "Partitur erstellt. Mit „Rückgängig“ kommt das vorige Lied zurück.");
     $("import-text").value = "";
     $("import-titel").value = "";
+  });
+
+  // --- Akkordstimmen: Töne aus den Akkorden erzeugen ----------------------------------------------------
+
+  const stimmenDialog = $("dialog-akkorde");
+
+  function akkordeOeffnen() {
+    const H = PG.Harmonie, tonart = H.tonartVon(lied);
+    $("akkorde-tonart").textContent = H.TONARTEN[tonart];
+    $("akkorde-bausteine").replaceChildren.apply($("akkorde-bausteine"), lied.bausteine.map(function (b) {
+      const e = el("label", "feld", b.name + " (" + b.laengeTakte + (b.laengeTakte === 1 ? " Takt)" : " Takte)"));
+      const feld = el("textarea");
+      feld.dataset.baustein = b.id;
+      feld.spellcheck = false;
+      feld.value = H.alsText(lied, b, tonart);
+      feld.rows = Math.max(1, Math.ceil(b.laengeTakte / 4));
+      feld.placeholder = "| C | F | G | C |";
+      e.append(feld, el("small", "warnung"));
+      return e;
+    }));
+
+    // Volle Boomwhacker-Stimmen bleiben zunächst, leere und neue bekommen die fehlenden Akkordtöne.
+    const gefuellt = function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); };
+    const vergeben = new Set(lied.stimmen.filter(gefuellt).map(function (s) { return H.ROLLEN.indexOf(s.name); }));
+    const erste = lied.stimmen.find(M.istBoomwhacker);
+    if (erste && gefuellt(erste) && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // meist die Grundtöne
+    const reihen = [];
+    for (let platz = 0; platz < PG.MAX_STIMMEN; platz++) {
+      const s = lied.stimmen[platz];
+      const wahl = el("select");
+      wahl.dataset.platz = platz;
+      const bleibt = !!s && (gefuellt(s) || !M.istBoomwhacker(s));
+      wahl.add(new Option(s ? "bleibt so" : "keine", ""));
+      H.ROLLEN.forEach(function (name, i) { wahl.add(new Option(name, i)); });
+      if (s && !M.istBoomwhacker(s)) wahl.disabled = true;
+      if (!bleibt) {
+        const rolle = [0, 1, 2].find(function (r) { return !vergeben.has(r); });
+        if (rolle !== undefined) { wahl.value = rolle; vergeben.add(rolle); }
+      }
+      const e = el("label", "feld", s ? (platz + 1) + ". " + s.name : (platz + 1) + ". neue Stimme");
+      e.appendChild(wahl);
+      reihen.push(e);
+    }
+    $("akkorde-stimmen").replaceChildren.apply($("akkorde-stimmen"), reihen);
+    $("akkorde-rhythmus").value = "bisher";
+    stimmenDialog.returnValue = "";
+    akkordeVorschau();
+    stimmenDialog.showModal();
+  }
+
+  // Führt die Auswahl an einer Kopie aus und meldet, was nicht passt.
+  function akkordeErgebnis() {
+    const kopie = JSON.parse(JSON.stringify(lied));
+    const akkorde = {};
+    let stimmt = true;
+    stimmenDialog.querySelectorAll("textarea").forEach(function (feld) {
+      const gelesen = PG.Harmonie.leseText(feld.value), b = M.bausteinVon(kopie, feld.dataset.baustein);
+      let text = "";
+      if (gelesen.fehler.length) text = "Kein Akkord: " + gelesen.fehler.join(", ");
+      else if (gelesen.takte.length && gelesen.takte.length !== b.laengeTakte) text = "Hier stehen " + gelesen.takte.length + " Takte, der Baustein hat " + b.laengeTakte + ".";
+      feld.nextElementSibling.textContent = text;
+      if (text) stimmt = false;
+      akkorde[b.id] = gelesen.takte;
+    });
+    const rollen = Array.from(stimmenDialog.querySelectorAll("[data-platz]")).map(function (w) { return w.value === "" ? null : Number(w.value); });
+    // Eine Lücke gibt es nicht: Wählt man Platz 2 ab und 3 an, rückt die neue Stimme auf.
+    const neue = rollen.slice(kopie.stimmen.length).filter(function (r) { return r !== null; });
+    const alle = rollen.slice(0, kopie.stimmen.length).concat(neue);
+    const etwas = alle.some(function (r) { return r !== null; }) && Object.values(akkorde).some(function (t) { return t.length; });
+    if (stimmt) PG.Harmonie.stimmenSetzen(kopie, { akkorde: akkorde, rollen: alle, rhythmus: $("akkorde-rhythmus").value });
+    return { lied: kopie, gueltig: stimmt && etwas };
+  }
+
+  function akkordeVorschau() {
+    const e = akkordeErgebnis(), kasten = $("akkorde-vorschau");
+    $("akkorde-ok").disabled = !e.gueltig;
+    kasten.replaceChildren();
+    if (!e.gueltig) return;
+    const tonart = PG.Harmonie.tonartVon(e.lied);
+    kasten.appendChild(el("strong", null, "Diese Boomwhackers braucht jede Stimme:"));
+    e.lied.stimmen.filter(M.istBoomwhacker).forEach(function (s) {
+      const benutzt = new Set();
+      e.lied.bausteine.forEach(function (b) { b.zellen[s.id].forEach(function (z) { if (z.anschlag) benutzt.add(z.anschlag); }); });
+      const reihe = el("div", "akkorde-reihe");
+      reihe.append(el("span", null, s.name), tonliste(PG.NOTENREIHE.filter(function (t) { return benutzt.has(t); }), tonart));
+      kasten.appendChild(reihe);
+    });
+  }
+
+  $("btn-akkorde").addEventListener("click", akkordeOeffnen);
+  stimmenDialog.addEventListener("input", akkordeVorschau);
+  stimmenDialog.addEventListener("close", function () {
+    if (stimmenDialog.returnValue !== "ok") return;
+    const e = akkordeErgebnis();
+    if (!e.gueltig) return;
+    lied = e.lied;
+    fertig();
+    melden("Stimmen angepasst. Mit „Rückgängig“ geht es zurück.");
   });
 
   // --- Tafel: seitenweise, ohne Bedienelemente -----------------------------------------------------------
