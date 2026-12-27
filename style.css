@@ -37,7 +37,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #btn-abspielen { min-width: 124px; }
 .knopf-klein { flex-shrink: 0; min-height: 36px; min-width: 36px; padding: 4px 11px; font-size: 14px; }
 .knopfreihe { display: flex; flex-wrap: wrap; gap: 6px; }
-.knopfreihe.rechts { justify-content: flex-end; margin-top: 16px; }
+.schliessen { flex-shrink: 0; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 18px; line-height: 1; cursor: pointer; }
+.schliessen:hover { background: var(--flaeche); }
+.schliessen.dunkel { background: rgba(255, 255, 255, .16); color: #fff; }
+.schliessen.dunkel:hover { background: rgba(255, 255, 255, .3); }
 
 .feld { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; font-size: 13px; color: var(--leise); min-width: 0; }
 .feld input, .feld select, .zeile input, .zeile select, textarea {
@@ -69,8 +72,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 230px; padding: 6px;
   border: 1px solid var(--rand); border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, .22);
 }
-.menue-rechts .menue-liste { left: auto; right: 0; min-width: 160px; }
 .menue-liste button { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+.menue-liste strong { display: block; padding: 8px 12px 4px; font-size: 13px; color: var(--leise); }
+.menue-liste hr { margin: 6px; border: 0; border-top: 1px solid var(--rand); }
 .menue-liste button:hover { background: var(--flaeche); }
 .menue-liste button:disabled { opacity: .4; cursor: default; }
 
@@ -163,6 +167,7 @@ button.instrument:hover { background: var(--flaeche); }
 .instrument span { min-width: 0; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 
 .marke { align-self: center; justify-self: start; padding: .15cqw .9cqw; border: .15cqw solid var(--tinte); font-size: 1.4cqw; font-weight: 700; white-space: nowrap; }
+.marke.mal { justify-self: end; border: 0; padding-right: 0; }
 .taktnummer { font-size: 1cqw; color: var(--leise); padding: .2cqw 0 0 .2cqw; }
 .textname { align-self: center; justify-self: end; padding-right: .7cqw; font-size: 1.1cqw; color: var(--leise); white-space: nowrap; }
 
@@ -231,6 +236,7 @@ button.instrument:hover { background: var(--flaeche); }
   #ablauf-liste .name { flex: 1 0 76px; }
   #ablauf-liste select { flex: 1 1 112px; padding: 5px 4px; }
   .feld input, .feld select, .zeile input, .zeile select, .haken { min-height: 44px; }
+  .schliessen { width: 44px; height: 44px; }
   body .meldung button { min-height: 44px; }
   .haken input { width: 22px; height: 22px; min-height: 0; }
   #editor summary, .mehr summary { padding: 13px 0; }
@@ -243,10 +249,17 @@ button.instrument:hover { background: var(--flaeche); }
 .meldung { position: fixed; z-index: 60; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 10px 18px; border-radius: 8px; background: var(--tinte); color: #fff; }
 .meldung button { margin-left: 14px; min-height: 34px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 6px; background: none; color: #fff; cursor: pointer; }
 
-.dialog { width: min(480px, 94vw); max-height: 92vh; overflow-y: auto; padding: 22px 26px; border: 0; border-radius: 12px; color: var(--tinte); }
+.dialog { width: min(480px, 94vw); max-height: 92vh; overflow-y: auto; padding: 0 26px; border: 0; border-radius: 12px; color: var(--tinte); }
 .dialog-breit { width: min(1040px, 94vw); }
 .dialog::backdrop { background: rgba(15, 23, 42, .5); }
-.dialog h2 { margin: 0 0 8px; font-size: 21px; }
+/* Titel mit Schließkreuz und die Knöpfe unten bleiben beim Scrollen stehen. */
+.dialog-kopf { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 14px 0 6px; background: #fff; }
+.dialog-kopf h2 { flex: 1; margin: 0; font-size: 21px; }
+.dialog-kopf .schliessen { margin-right: -10px; }
+.dialog-fuss { position: sticky; bottom: 0; z-index: 3; justify-content: flex-end; gap: 8px; margin: 10px -26px 0; padding: 12px 26px 16px; background: #fff; border-top: 1px solid var(--rand); }
+.druck-spalten { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 24px; }
+.druck-vorschau { height: min(56vh, 560px); margin: 8px 0; padding: 12px; overflow-y: auto; border-radius: 8px; background: var(--flaeche); }
+.druck-vorschau .partitur { min-width: 0; margin-bottom: 12px; padding: 16px 18px; background: #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .25); }
 .dialog p { margin: 0 0 14px; color: var(--leise); }
 .dialog fieldset { border: 0; border-top: 1px solid var(--rand); margin: 0 0 10px; padding: 8px 0 0; }
 .dialog legend { padding: 0 8px 0 0; font-weight: 600; }
@@ -277,13 +290,17 @@ body.tafel #partitur * { cursor: default; pointer-events: none; }
   position: fixed; z-index: 50; right: 18px; bottom: 14px; display: flex; align-items: center; gap: 6px;
   padding: 6px; border-radius: 12px; background: var(--tinte); color: #fff; transition: opacity .25s;
 }
-.tafel-leiste.ruht { opacity: 0; }
+.tafel-leiste.ruht, .tafel-ende.ruht { opacity: 0; }
+.tafel-ende { position: fixed; z-index: 50; top: 14px; right: 18px; width: 52px; height: 52px; transition: opacity .25s; }
+.schliessen.dunkel.tafel-ende { background: var(--tinte); }
 .tafel-leiste button { min-width: 48px; height: 48px; padding: 0 14px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .14); cursor: pointer; font-size: 18px; }
 .tafel-leiste span { min-width: 56px; text-align: center; }
 
 /* --- Aus Musikdatei --- */
 
 #musik-datei, #musik-balken { width: 100%; margin-bottom: 10px; }
+#musik-datei { margin-top: 6px; outline-offset: -1px; }
+dialog .feld :focus-visible { outline-offset: 0; }
 .musik-schritte { margin: 0 0 12px; padding-left: 22px; line-height: 1.6; }
 .mischung { display: flex; align-items: center; gap: 8px; }
 .mischung input { flex: 1; padding: 0; accent-color: var(--akzent); }
@@ -309,6 +326,30 @@ body.tafel #partitur * { cursor: default; pointer-events: none; }
 .musik-takt.gewaehlt { border-color: var(--akzent); }
 .musik-takt.klingt { box-shadow: 0 0 0 3px #ffd84d; background: #ffd84d; }
 
+/* --- Abspielleiste --- */
+
+.spieler { position: fixed; z-index: 35; left: 0; right: 0; bottom: 0; }
+.spieler-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: #fff; border-top: 1px solid var(--rand); box-shadow: 0 -4px 18px rgba(15, 23, 42, .12); }
+#spieler-start { min-width: 52px; }
+.spieler-takt { min-width: 104px; font-size: 14px; color: var(--leise); font-variant-numeric: tabular-nums; }
+.spieler-leiste input[type="range"] { min-width: 90px; padding: 0; accent-color: var(--akzent); }
+#spieler-position { flex: 1; min-width: 160px; }
+.spieler-anpassen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.spieler-anpassen .mischung { font-size: 14px; }
+#spieler-zu { order: 1; }
+#spieler-status { order: 2; flex-basis: 100%; margin: 0; font-size: 14px; color: var(--leise); }
+.spieler-video, .spieler-wahl { position: absolute; right: 16px; bottom: calc(100% + 12px); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 23, 42, .3); }
+.spieler-video { width: 320px; aspect-ratio: 16 / 9; overflow: hidden; background: #000; }
+.spieler-video iframe { display: block; width: 100%; height: 100%; border: 0; }
+.spieler-wahl { width: min(420px, calc(100vw - 32px)); padding: 16px; background: #fff; }
+.spieler-wahl .feld { margin-top: 10px; }
+.spieler-wahl small { color: var(--leise); }
+.spieler-video:not([hidden]) + .spieler-wahl { right: 352px; }
+.mit-spieler main { padding-bottom: 110px; }
+.mit-spieler #editor { padding-bottom: 120px; }
+.mit-spieler .meldung { bottom: 96px; }
+.mit-spieler:not(.bearbeiten) #partitur .system { cursor: pointer; }
+
 /* --- Mitspiel-Animation --- */
 
 body:has(dialog[open]) { overflow: hidden; }
@@ -316,8 +357,11 @@ body:has(dialog[open]) { overflow: hidden; }
 .buehne { position: relative; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); width: 100%; height: 100%; background: #141b2b; }
 .buehne.mit-video { grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 480px); }
 #buehne-bild { grid-area: 1 / 1; width: 100%; height: 100%; min-height: 0; }
+.anim-schliessen { position: absolute; z-index: 4; top: 10px; right: 12px; width: 48px; height: 48px; font-size: 21px; transition: opacity .25s; }
+.ruht .anim-schliessen { opacity: 0; }
+.nimmt-auf .anim-schliessen { display: none; }
 .buehne-video { display: none; }
-.mit-video .buehne-video { display: block; grid-area: 1 / 2; align-self: start; aspect-ratio: 16 / 9; background: #000; }
+.mit-video .buehne-video { display: block; grid-area: 1 / 2; align-self: start; margin-top: 68px; aspect-ratio: 16 / 9; background: #000; }
 .buehne-video iframe { width: 100%; height: 100%; border: 0; display: block; }
 .anim-leiste { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #fff; transition: opacity .25s; }
 .anim-leiste input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--akzent); }
@@ -327,7 +371,7 @@ body:has(dialog[open]) { overflow: hidden; }
 .anim-laeuft { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .anim-musik {
   position: absolute; z-index: 3; right: 16px; bottom: 74px; width: 380px; max-width: calc(100vw - 32px); max-height: calc(100vh - 100px); overflow-y: auto;
-  padding: 16px; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .4);
+  padding: 0 16px 16px; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .4);
 }
 .anim-musik small { display: block; margin: 4px 0 10px; color: var(--leise); }
 .anim-musik p { margin: 10px 0 0; font-size: 14px; }
@@ -343,7 +387,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .arbeitsflaeche { display: block; }
   #editor { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rand); }
   .kopf, .werkzeuge { position: static; }
-  .import-spalten, .startkarten { grid-template-columns: 1fr; }
+  .import-spalten, .startkarten, .druck-spalten { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
@@ -354,7 +398,9 @@ body:has(dialog[open]) { overflow: hidden; }
 @media print {
   body { background: #fff; }
   body > * { display: none !important; }
-  body > #druckblatt { display: block !important; position: static; width: 100%; min-width: 0; }
+  body > #druckblatt { display: block !important; position: static; width: 100%; }
+  #druckblatt .partitur { min-width: 0; }
+  #druckblatt .partitur + .partitur { break-before: page; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
@@ -374,6 +420,21 @@ body:has(dialog[open]) { overflow: hidden; }
 .notenzeile .strich, .notenkopf .strich { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .notenzeile .zeichnung, .notenkopf .zeichnung { stroke-width: .19; }
 .notenzeile .pause { opacity: .45; }
+/* Notenseiten im Druck: alles schwarz, breitere erste Spalte */
+.noten-blatt { --instrument: 17cqw; }
+.noten-blatt .notenname, .noten-blatt .notenkopf, .noten-blatt .notenzeile { color: #000; cursor: default; }
+.noten-blatt .notenname > span { flex: 1; text-align: right; font-size: 1.25cqw; line-height: 1.1; overflow-wrap: anywhere; }
+.noten-blatt .notenkopf { width: 8.2cqw; }
+.noten-blatt .notenlinie { stroke: #000; stroke-width: .55; }
+.noten-blatt .pause { opacity: 1; }
+.noten-blatt .silbe { font-size: calc(1.55cqw * var(--skala)); }
+.noten-blatt .system { margin-bottom: 2.4cqw; }
+.taktlinie { stroke: #000; stroke-width: .9; }
+.taktlinie.dick { stroke-width: 2.4; }
+.taktziffer { font: 700 15px "Times New Roman", serif; text-anchor: middle; fill: #000; }
+.notenzeile .wirbel { stroke-width: 1.8; }
+.notenzeile .bunt { stroke: #000; stroke-width: .5; }
+.notenzeile .loch { fill: #fff; }
 .notenflaeche { fill: transparent; }
 .note.klingt { color: #c2410c; }
 .note.gewaehlt { color: #b91c1c; }

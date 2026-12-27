@@ -199,48 +199,5 @@ window.PG = window.PG || {};
     schwingung(k, k.summe, wann, betont ? 1600 : 1100, 0.25, 0.06);
   }
 
-  // --- Partitur abspielen ------------------------------------------------------------------------
-
-  let lauf = null; // { gruppe, uhr, beiSchlag }
-
-  function stoppen() {
-    if (!lauf) return;
-    const alt = lauf;
-    lauf = null;
-    clearInterval(alt.uhr);
-    alt.gruppe.gain.setTargetAtTime(0, klang.ctx.currentTime, 0.04);
-    setTimeout(function () { alt.gruppe.disconnect(); }, 400);
-    alt.beiSchlag(null);
-  }
-
-  // holeStueck liefert den aktuellen Stand, so wirken Änderungen auch während des Abspielens
-  // beiSchlag(schlag) meldet jedes Bild, was gerade klingt, und null am Ende.
-  function abspielen(holeStueck, bpm, beiSchlag) {
-    stoppen();
-    const k = werk(), schlag = 60 / bpm, start = k.ctx.currentTime + 0.12, gruppe = k.ctx.createGain();
-    k.toene.gain.value = 1;
-    gruppe.connect(k.toene);
-    const ziel = { ctx: k.ctx, toene: gruppe };
-    let bisher = 0; // Schläge, die schon eingeplant sind
-    function planen() {
-      // Im Hintergrund ruft der Browser nur einmal pro Sekunde auf, dann weiter vorausplanen.
-      const bis = Math.max(bisher, (k.ctx.currentTime - start + (document.hidden ? 1.6 : 0.4)) / schlag);
-      const stueck = holeStueck();
-      stueck.noten.concat(stueck.melodiezeile).forEach(function (n) {
-        if (n.schlag >= bisher && n.schlag < bis) PG.Klang.spielen(ziel, n, Math.max(k.ctx.currentTime, start + n.schlag * schlag), schlag);
-      });
-      bisher = bis;
-      if (k.ctx.currentTime > start + stueck.laenge * schlag + 1.2) stoppen();
-    }
-    lauf = { gruppe: gruppe, uhr: setInterval(planen, 100), beiSchlag: beiSchlag };
-    const dieser = lauf;
-    planen();
-    (function bild() {
-      if (lauf !== dieser) return;
-      beiSchlag((k.ctx.currentTime - (k.ctx.outputLatency || 0) - start) / schlag);
-      requestAnimationFrame(bild);
-    })();
-  }
-
-  PG.Klang = { werk: werk, eingang: eingang, spielen: spielen, klick: klick, abspielen: abspielen, stoppen: stoppen, laeuft: function () { return !!lauf; }, INSTRUMENTE: Object.keys(STABKLANG).concat(Object.keys(SCHLAGKLANG)) };
+  PG.Klang = { werk: werk, eingang: eingang, spielen: spielen, klick: klick, INSTRUMENTE: Object.keys(STABKLANG).concat(Object.keys(SCHLAGKLANG)) };
 })();

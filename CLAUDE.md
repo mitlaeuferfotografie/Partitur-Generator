@@ -22,13 +22,18 @@
   trotzdem ganz auf eine 16:9-Tafel passen (`stimmenhoehe` in `render.js`).
 - Klänge werden in `klang.js` berechnet: keine Aufnahmen, keine Klangbibliothek. Ein neues
   Instrument braucht dort einen Eintrag in `STABKLANG` oder `SCHLAGKLANG`.
+- Bedienung an gewohnten Stellen (Wunsch der Lehrkraft vom 27.12.2026): Schließen ist ein ✕ oben
+  rechts (`data-schliessen`, nie ein Absende-Knopf), Zurück steht oben links, die Hauptaktion unten
+  rechts mit „Abbrechen“ links daneben. Löschen bekommt den Papierkorb. Köpfe und Fußleisten der
+  Dialoge bleiben beim Scrollen stehen (`dialog-kopf`, `dialog-fuss`).
+- Wiederholungen erkennt `baueGruppen` in `render.js`, auch im Wechsel (Strophe Refrain Strophe Refrain).
 - Partitur-Maße nur in `cqw` angeben, damit Bildschirm, Tafel und Druck gleich
   aussehen. Etwa 4 Takte pro Zeile (Lesbarkeit hinten im Raum).
 - Auf `mitlaeuferfotografie.github.io` steht die App im eigenen Abschnitt
   „Für Lehrkräfte“ (Entscheidung der Lehrkraft vom 27.12.2026).
 - Oberfläche schlank halten (Wunsch der Lehrkraft): Die Hauptansicht hat sechs
-  Bedienelemente („Abspielen“ kam am 27.12.2026 auf ihren Wunsch dazu). Neue Funktionen gehören hinter „Bearbeiten“, „Mehr“,
+  Bedienelemente („Abspielen“ kam am 27.12.2026 auf ihren Wunsch dazu). Neue Funktionen gehören hinter „Datei“, „Bearbeiten“,
   „Weitere Optionen“ oder in die Einstellungen der Animation.
 - Melodie-Zeile (Wunsch vom 27.12.2026): Notenzeile über der Partitur nur für die Lehrkraft,
-  für die Kinder ist sie irrelevant. Nie auf der Tafel, im Druck nur mit Häkchen. Das
+  für die Kinder ist sie irrelevant. Nie auf der Tafel, im Kästchen-Druck nur mit Häkchen. Das
   Trennmodell gehört nicht ins Repo.

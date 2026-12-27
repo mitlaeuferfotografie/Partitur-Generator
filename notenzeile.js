@@ -1,4 +1,5 @@
-// Die Melodie-Zeile: eine schmale Notenzeile über jeder Partiturzeile, gedacht für die Lehrkraft.
+// Notenzeilen: die Melodie-Zeile über der Partitur (gedacht für die Lehrkraft) und beim Drucken
+// auf Wunsch jede Stimme in echten Noten.
 // Jede Note steht genau über dem Schlag, auf dem sie erklingt. Maße in Zehntel cqw.
 window.PG = window.PG || {};
 
@@ -8,6 +9,7 @@ window.PG = window.PG || {};
   const M = PG.Model;
   const NS = "http://www.w3.org/2000/svg";
   const BREITE = 873; // Blatt ohne Klammer und Instrumentenspalte (100 − 1,1 − 11,6 cqw)
+  const BREITE_DRUCK = 819; // Notenseiten haben eine breitere Spalte für Namen, Schlüssel und Taktart (17 cqw)
   const LINIE = 6.4, HALB = LINIE / 2; // Abstand der Notenlinien; eine Stufe ist ein halber Abstand
   const UNTEN = 30; // e' auf der untersten Linie (Oktave × 7 + Stammton)
   const EINZUG = 9; // so weit steht der Notenkopf hinter dem Beginn seines Schlags
@@ -94,64 +96,116 @@ window.PG = window.PG || {};
 
   function sichtbar(lied) { return !lied.melodieAus && lied.bausteine.some(function (b) { return b.melodie; }); }
 
-  // Einmal je Partitur: Tonumfang und damit Höhe aller Zeilen
-  function rahmen(lied, tonart) {
-    const v = vorzeichnung(tonart);
-    let hoch = 41.5, tief = 26.5;
+  // Klänge einer Stimme als Noten: ein Kästchen ist ein Viertel, nachklingende Töne haben ihre wirkliche Länge.
+  // Geschrieben wird wie in Orff-Noten c' bis c''; Glockenspiel und Xylophon klingen höher, Bassstäbe tiefer.
+  function vonStimme(stimme) {
+    return function (b) {
+      const zellen = b.zellen[stimme.id];
+      const note = function (start, dauer) {
+        return { start: start, dauer: dauer, toene: M.toeneVon(zellen[start]).map(function (t) { return 60 + PG.NOTENREIHE.indexOf(t); }) };
+      };
+      if (!M.klingtNach(stimme)) return zellen.flatMap(function (z, i) { return z.anschlag ? [note(i, 1)] : []; });
+      return M.bloecke(zellen).map(function (x) { return Object.assign(note(x.start, x.ende - x.start), { wirbel: stimme.klangart === "bewegung" }); });
+    };
+  }
+  function vonMelodie(b) {
+    return (b.melodie || []).map(function (n, nr) { return { nr: nr, start: n.start, dauer: n.dauer, toene: [n.ton] }; });
+  }
+
+  // Einmal je Partitur und Notenzeile: Tonumfang und damit Höhe aller Zeilen.
+  // wahl: { stimme, druck: eigene Notenseite mit mehr Platz für Namen und Vorzeichen, bunt }
+  function rahmen(lied, tonart, wahl) {
+    const w = wahl || {}, v = vorzeichnung(tonart), von = w.stimme ? vonStimme(w.stimme) : vonMelodie;
+    const einlinig = !!w.stimme && !M.hatToene(w.stimme);
+    let hoch = einlinig ? 41 : 41.5, tief = einlinig ? 30.5 : 26.5;
     lied.bausteine.concat(lied.auftaktBaustein || []).forEach(function (b) {
-      (b.melodie || []).forEach(function (n) {
-        const stufe = schreibweise(n.ton, v).stufe;
-        hoch = Math.max(hoch, stufe + 2);
-        tief = Math.min(tief, stufe - 2);
+      von(b).forEach(function (n) {
+        n.toene.forEach(function (ton) {
+          const stufe = schreibweise(ton, v).stufe;
+          hoch = Math.max(hoch, stufe + 2);
+          tief = Math.min(tief, stufe - 2);
+        });
       });
     });
-    return { v: v, tonart: tonart, hoch: hoch, tief: tief, hoehe: (hoch - tief) * HALB };
+    return {
+      v: v, tonart: tonart, hoch: hoch, tief: tief, hoehe: (hoch - tief) * HALB, von: von, einlinig: einlinig, bunt: w.bunt,
+      breite: w.druck ? BREITE_DRUCK : BREITE, einzug: w.druck ? 13.5 : EINZUG, druck: !!w.druck, taktart: lied.taktart
+    };
   }
 
   function linien(svg, r, breite) {
-    for (let i = 0; i < 5; i++) {
-      const y = (r.hoch - UNTEN - 2 * i) * HALB;
+    (r.einlinig ? [34] : [30, 32, 34, 36, 38]).forEach(function (stufe) {
+      const y = (r.hoch - stufe) * HALB;
       svg.appendChild(s("line", { x1: 0, x2: breite, y1: y, y2: y }, "notenlinie"));
-    }
+    });
   }
 
-  function kopf(r) {
-    const breite = 62, svg = s("svg", { viewBox: "0 0 " + breite + " " + r.hoehe, "aria-hidden": "true" }, "notenkopf");
+  function kopf(r, mitTakt) {
+    const breite = r.druck ? 82 : 62, svg = s("svg", { viewBox: "0 0 " + breite + " " + r.hoehe, "aria-hidden": "true" }, "notenkopf" + (r.druck ? " breit" : ""));
     const y = function (stufe) { return (r.hoch - stufe) * HALB; };
     linien(svg, r, breite);
-    svg.appendChild(zeichen(SCHLUESSEL, 12, y(32)));
-    svg.appendChild(s("circle", { cx: 12 - 0.55 * LINIE, cy: y(32) + 2.4 * LINIE, r: 2 }, "voll"));
-    const n = Math.abs(r.v.anzahl);
+    if (r.einlinig) [9, 15].forEach(function (x) { svg.appendChild(s("rect", { x: x, y: y(36), width: 3, height: 4 * HALB }, "voll")); });
+    else {
+      svg.appendChild(zeichen(SCHLUESSEL, 12, y(32)));
+      svg.appendChild(s("circle", { cx: 12 - 0.55 * LINIE, cy: y(32) + 2.4 * LINIE, r: 2 }, "voll"));
+    }
+    const n = r.einlinig ? 0 : Math.abs(r.v.anzahl);
     for (let i = 0; i < n; i++) svg.appendChild(zeichen(VORZEICHEN[Math.sign(r.v.anzahl)], 27 + i * 6, y((r.v.anzahl > 0 ? LAGE_KREUZ : LAGE_BE)[i])));
+    if (mitTakt) r.taktart.split("/").forEach(function (ziffer, i) {
+      const z = s("text", { x: breite - 12, y: y(i ? 30 : 34) }, "taktziffer");
+      z.textContent = ziffer;
+      svg.appendChild(z);
+    });
     return svg;
   }
 
+  // Taktstriche der Notenseiten. Sie laufen durch alle Stimmen, darum bis zum Rand der Zeile.
+  function taktstriche(svg, system, r, schlag, lage) {
+    const y = function (stufe) { return (r.hoch - stufe) * HALB; };
+    const y1 = lage.erste ? y(r.einlinig ? 36 : 38) : 0, y2 = lage.letzte ? y(r.einlinig ? 32 : 30) : r.hoehe;
+    const strich = function (x, dick) { svg.appendChild(s("line", { x1: x, x2: x, y1: y1, y2: y2 }, dick ? "taktlinie dick" : "taktlinie")); };
+    const punkte = function (x) { [33, 35].forEach(function (stufe) { svg.appendChild(s("circle", { cx: x, cy: y(stufe), r: 1.4 }, "voll")); }); };
+    system.takte.forEach(function (t) {
+      const a = t.spalte * schlag, e = (t.spalte + t.ende - t.start) * schlag;
+      if (t.wdhAnfang) { strich(a + 1, true); strich(a + 4); punkte(a + 7); }
+      if (t.wdhEnde) { strich(e - 1, true); strich(e - 4); punkte(e - 7); }
+      else if (t.schluss) { strich(e - 1, true); strich(e - 4); }
+      else strich(e);
+    });
+  }
+
   // stuecke: zusammenhängende Takte eines Abschnitts in dieser Partiturzeile (render.js)
-  function zeile(system, stuecke, r, vpt) {
-    const schlag = BREITE / system.spalten, svg = s("svg", { viewBox: "0 0 " + BREITE + " " + r.hoehe }, "notenzeile");
+  // lage: nur für Notenseiten, { erste, letzte } Stimme der Klammer
+  function zeile(system, stuecke, r, vpt, lage) {
+    const schlag = r.breite / system.spalten, svg = s("svg", { viewBox: "0 0 " + r.breite + " " + r.hoehe }, "notenzeile" + (r.druck ? " druck" : ""));
     const y = function (stufe) { return (r.hoch - stufe) * HALB; };
     linien(svg, r, schlag * system.schlaege);
-    system.takte.forEach(function (t) {
-      if (t.spalte) svg.appendChild(s("line", { x1: t.spalte * schlag, x2: t.spalte * schlag, y1: y(38), y2: y(30) }, "notenlinie"));
-    });
-    svg.appendChild(s("line", { x1: schlag * system.schlaege - 1, x2: schlag * system.schlaege - 1, y1: y(38), y2: y(30) }, "notenlinie"));
+    if (r.druck) taktstriche(svg, system, r, schlag, lage);
+    else {
+      system.takte.forEach(function (t) {
+        if (t.spalte) svg.appendChild(s("line", { x1: t.spalte * schlag, x2: t.spalte * schlag, y1: y(38), y2: y(30) }, "notenlinie"));
+      });
+      svg.appendChild(s("line", { x1: schlag * system.schlaege - 1, x2: schlag * system.schlaege - 1, y1: y(38), y2: y(30) }, "notenlinie"));
+    }
 
     stuecke.forEach(function (st) {
       const b = st.gruppe.baustein, takt = b.istAuftakt ? b.laengeViertel : vpt;
-      const x = function (t) { return (st.spalte + t - st.start) * schlag + EINZUG; };
+      const x = function (t) { return (st.spalte + t - st.start) * schlag + r.einzug; };
       const flaeche = s("rect", { x: st.spalte * schlag, y: 0, width: (st.ende - st.start) * schlag, height: r.hoehe }, "notenflaeche");
       flaeche.dataset.baustein = b.id;
       flaeche.dataset.von = st.start;
       flaeche.dataset.bis = st.ende;
       svg.appendChild(flaeche);
-      const noten = (b.melodie || []).map(function (n, nr) { return Object.assign({ nr: nr }, n); });
-      const hier = noten.filter(function (n) { return n.start < st.ende && n.start + n.dauer > st.start; });
+      const hier = r.von(b).map(function (n) {
+        // Ein Schlaginstrument klingt aus, dafür braucht es keine Bindebögen über den Taktstrich.
+        return n.toene.length ? n : Object.assign(n, { dauer: Math.min(n.dauer, takt - n.start % takt) });
+      }).filter(function (n) { return n.start < st.ende && n.start + n.dauer > st.start; });
 
       const vor = hier.map(function (n) { const a = Math.max(n.start, st.start); return { start: a, dauer: Math.min(n.start + n.dauer, st.ende) - a }; });
       pausen(vor, st.start, st.ende, takt).forEach(function (p) {
         if (p.dauer >= 2 || p.ganz) {
-          const mitte = p.ganz ? x(p.start) - EINZUG + takt * schlag / 2 : x(p.start);
-          svg.appendChild(s("rect", { x: mitte - 4, y: p.ganz ? y(36) : y(34) - HALB, width: 8, height: HALB }, "pause voll"));
+          const mitte = p.ganz ? x(p.start) - r.einzug + takt * schlag / 2 : x(p.start);
+          svg.appendChild(s("rect", { x: mitte - 4, y: r.einlinig ? y(34) - (p.ganz ? 0 : HALB) : p.ganz ? y(36) : y(34) - HALB, width: 8, height: HALB }, "pause voll"));
         } else if (p.dauer >= 1) svg.appendChild(zeichen(PAUSE_VIERTEL, x(p.start), y(34), "strich pause"));
         else {
           svg.appendChild(s("circle", { cx: x(p.start) - 2, cy: y(35), r: 1.5 }, "pause voll"));
@@ -162,57 +216,80 @@ window.PG = window.PG || {};
       const gesetzt = {}; // Vorzeichen gelten bis zum Taktende
       let taktNr = -1, balken = null;
       hier.forEach(function (n) {
-        const w = schreibweise(n.ton, r.v), yy = y(w.stufe), rauf = w.stufe < 34;
+        const koepfe = n.toene.length ? n.toene.map(function (ton) { return Object.assign({ ton: ton }, schreibweise(ton, r.v)); })
+          .sort(function (p, q) { return p.stufe - q.stufe; }) : [{ stufe: 34 }];
+        const tiefste = koepfe[0].stufe, hoechste = koepfe[koepfe.length - 1].stufe;
+        const rauf = r.einlinig || tiefste + hoechste < 68;
         const g = s("g", {}, "note");
-        g.dataset.baustein = b.id;
-        g.dataset.nr = n.nr;
-        g.dataset.von = n.start;
-        g.dataset.bis = n.start + n.dauer;
-        const titel = s("title", {});
-        titel.textContent = tonname(n.ton, r.tonart);
-        g.appendChild(titel);
-        let davor = n.start < st.start ? x(st.start) - EINZUG - 4 : null;
+        if (n.nr !== undefined) {
+          g.dataset.baustein = b.id;
+          g.dataset.nr = n.nr;
+          g.dataset.von = n.start;
+          g.dataset.bis = n.start + n.dauer;
+          const titel = s("title", {});
+          titel.textContent = tonname(n.toene[0], r.tonart);
+          g.appendChild(titel);
+        }
+        let davor = n.start < st.start ? x(st.start) - r.einzug - 4 : null;
         werte(n.start, n.dauer, takt).forEach(function (teil) {
           if (teil.start < st.start || teil.start >= st.ende) return;
-          const xx = x(teil.start);
+          const xx = x(teil.start), unten = y(tiefste), oben = y(hoechste);
           if (Math.floor(teil.start / takt) !== taktNr) {
             taktNr = Math.floor(teil.start / takt);
             Object.keys(gesetzt).forEach(function (k) { delete gesetzt[k]; });
           }
-          const gilt = gesetzt[w.stufe] === undefined ? r.v.je[w.stamm] : gesetzt[w.stufe];
-          if (gilt !== w.a && davor === null) {
-            g.appendChild(zeichen(VORZEICHEN[w.a], xx - 9, yy));
-            gesetzt[w.stufe] = w.a;
-          }
-          for (let h = 28; h >= w.stufe; h -= 2) g.appendChild(s("line", { x1: xx - 7, x2: xx + 7, y1: y(h), y2: y(h) }, "notenlinie hilfslinie"));
-          for (let h = 40; h <= w.stufe; h += 2) g.appendChild(s("line", { x1: xx - 7, x2: xx + 7, y1: y(h), y2: y(h) }, "notenlinie hilfslinie"));
-          g.appendChild(s("ellipse", { cx: xx, cy: yy, rx: 4.2, ry: 2.9, transform: "rotate(-18 " + xx.toFixed(1) + " " + yy.toFixed(1) + ")" }, teil.dauer >= 2 ? "leer" : "voll"));
-          if (teil.dauer === 3 || teil.dauer === 1.5) g.appendChild(s("circle", { cx: xx + 7.5, cy: yy - (w.stufe % 2 ? 0 : HALB), r: 1.3 }, "voll"));
+          for (let h = 28; h >= tiefste; h -= 2) g.appendChild(s("line", { x1: xx - 7, x2: xx + 7, y1: y(h), y2: y(h) }, "notenlinie hilfslinie"));
+          for (let h = 40; h <= hoechste; h += 2) g.appendChild(s("line", { x1: xx - 7, x2: xx + 7, y1: y(h), y2: y(h) }, "notenlinie hilfslinie"));
+          let versetzt = null, vorzeichen = 0;
+          koepfe.forEach(function (w, i) {
+            const yy = y(w.stufe);
+            // Zwei Nachbartöne passen nicht übereinander, der zweite rückt auf die andere Seite des Halses.
+            versetzt = i && w.stufe - koepfe[i - 1].stufe < 2 && !versetzt;
+            const kx = xx + (versetzt ? 7.8 : 0);
+            if (w.ton !== undefined) {
+              const gilt = gesetzt[w.stufe] === undefined ? r.v.je[w.stamm] : gesetzt[w.stufe];
+              if (gilt !== w.a && davor === null) {
+                g.appendChild(zeichen(VORZEICHEN[w.a], xx - 9 - 5 * (vorzeichen++ % 2), yy));
+                gesetzt[w.stufe] = w.a;
+              }
+            }
+            const leer = teil.dauer >= 2;
+            const kopf = g.appendChild(s("ellipse", { cx: kx, cy: yy, rx: 4.2, ry: 2.9, transform: "rotate(-18 " + kx.toFixed(1) + " " + yy.toFixed(1) + ")" }, leer ? "leer" : "voll"));
+            if (r.bunt && w.ton !== undefined) {
+              kopf.classList.add("bunt");
+              kopf.style.fill = PG.BOOMWHACKER_FARBEN[PG.NOTENREIHE[w.ton === 72 ? 12 : w.ton % 12]];
+              if (leer) g.appendChild(s("ellipse", { cx: kx, cy: yy, rx: 2, ry: 1.1, transform: "rotate(-18 " + kx.toFixed(1) + " " + yy.toFixed(1) + ")" }, "loch"));
+            }
+            if (teil.dauer === 3 || teil.dauer === 1.5) g.appendChild(s("circle", { cx: kx + 7.5, cy: yy - (w.stufe % 2 ? 0 : HALB), r: 1.3 }, "voll"));
+          });
           if (teil.dauer < 4) {
-            const hx = xx + (rauf ? 3.9 : -3.9);
-            let hy = yy + (rauf ? -20 : 20);
+            const hx = xx + (rauf ? 3.9 : -3.9), fuss = rauf ? unten : oben, spitze = rauf ? oben : unten, hy = spitze + (rauf ? -20 : 20);
             // Zwei Achtel auf einem Schlag bekommen einen gemeinsamen Balken.
             const zuZweit = balken && balken.start === teil.start - 0.5 && teil.dauer === 0.5 && teil.start % 1;
             if (zuZweit) {
-              const oben = balken.rauf, bx = xx + (oben ? 3.9 : -3.9), ende = oben ? Math.min(balken.y, yy) - 19 : Math.max(balken.y, yy) + 19;
+              const auf = balken.rauf, bx = xx + (auf ? 3.9 : -3.9), ende = auf ? Math.min(balken.spitze, oben) - 19 : Math.max(balken.spitze, unten) + 19;
               balken.hals.setAttribute("y2", ende);
               balken.fahne.remove();
-              g.appendChild(s("line", { x1: bx, x2: bx, y1: yy, y2: ende }, "hals"));
+              g.appendChild(s("line", { x1: bx, x2: bx, y1: auf ? unten : oben, y2: ende }, "hals"));
               g.appendChild(s("line", { x1: balken.x, x2: bx, y1: ende, y2: ende }, "balken"));
               balken = null;
             } else {
-              const hals = g.appendChild(s("line", { x1: hx, x2: hx, y1: yy, y2: hy }, "hals"));
+              const hals = g.appendChild(s("line", { x1: hx, x2: hx, y1: fuss, y2: hy }, "hals"));
               balken = null;
               if (teil.dauer === 0.5) {
                 const fahne = g.appendChild(s("path", { d: "M" + hx.toFixed(1) + " " + hy.toFixed(1) + (rauf ? "q1 5 5 7q2 3 0 6" : "q1 -5 5 -7q2 -3 0 -6") }, "strich"));
-                if (teil.start % 1 === 0) balken = { start: teil.start, rauf: rauf, x: hx, y: yy, hals: hals, fahne: fahne };
+                if (teil.start % 1 === 0) balken = { start: teil.start, rauf: rauf, x: hx, spitze: spitze, hals: hals, fahne: fahne };
               }
             }
           }
-          if (davor !== null) {
-            const u = rauf ? 1 : -1, ay = yy + u * 5;
+          if (n.wirbel) [0, 3.5].forEach(function (d) { // Wirbel, Schütteln, Reiben: zwei Schrägstriche am Hals
+            const wx = xx + (teil.dauer < 4 ? (rauf ? 3.9 : -3.9) : 0), wy = (rauf ? oben - 11 : unten + 11) + d;
+            g.appendChild(s("line", { x1: wx - 3.5, x2: wx + 3.5, y1: wy + 1.5, y2: wy - 1.5 }, "balken wirbel"));
+          });
+          if (davor !== null) koepfe.forEach(function (w, i) {
+            const u = koepfe.length > 1 ? (i ? -1 : 1) : rauf ? 1 : -1, ay = y(w.stufe) + u * (koepfe.length > 1 ? 3.5 : 5);
             g.appendChild(s("path", { d: "M" + (davor + 3).toFixed(1) + " " + ay.toFixed(1) + "Q" + ((davor + xx) / 2).toFixed(1) + " " + (ay + u * 5).toFixed(1) + " " + (xx - 3).toFixed(1) + " " + ay.toFixed(1) }, "strich"));
-          }
+          });
           davor = xx;
         });
         svg.appendChild(g);

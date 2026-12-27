@@ -13,29 +13,25 @@
   <h1>📋 Partitur-Generator</h1>
   <nav id="hauptmenue" aria-label="Datei und Anzeige">
     <details class="menue">
-      <summary class="knopf">Neues Lied ▾</summary>
+      <summary class="knopf">Datei ▾</summary>
       <div class="menue-liste">
+        <strong>Neues Lied</strong>
         <button type="button" id="btn-musik">Aus Musikdatei</button>
         <button type="button" id="btn-mithoeren">Mithören (z. B. YouTube)</button>
         <button type="button" id="btn-import">Aus Liedtext mit Akkorden</button>
         <button type="button" id="btn-neu">Leer beginnen</button>
         <button type="button" id="btn-beispiel">Beispiel ansehen</button>
-        <button type="button" id="btn-oeffnen">Datei öffnen</button>
+        <hr>
+        <button type="button" id="btn-oeffnen">Öffnen …</button>
+        <button type="button" id="btn-speichern" title="Strg + S">Speichern</button>
       </div>
     </details>
     <button type="button" id="btn-menue" class="knopf" aria-pressed="false">Bearbeiten</button>
     <span class="abstand"></span>
     <button type="button" id="btn-abspielen" class="knopf">▶ Abspielen</button>
     <button type="button" id="btn-animation" class="knopf">Mitspielen</button>
+    <button type="button" id="btn-drucken" class="knopf">Drucken</button>
     <button type="button" id="btn-tafel" class="knopf knopf-haupt">Tafel</button>
-    <details class="menue menue-rechts">
-      <summary class="knopf">Mehr ▾</summary>
-      <div class="menue-liste">
-        <button type="button" id="btn-speichern">Speichern</button>
-        <button type="button" id="btn-drucken">Drucken</button>
-        <button type="button" id="btn-melodiezeile">Melodie-Zeile anlegen</button>
-      </div>
-    </details>
   </nav>
   <input type="file" id="datei-oeffnen" accept=".json,application/json" hidden>
 </header>
@@ -51,6 +47,7 @@
         <button type="button" id="btn-stimme-neu" class="knopf knopf-klein">+ Stimme</button>
         <button type="button" id="btn-melodie" class="knopf knopf-klein">+ Melodie</button>
         <button type="button" id="btn-akkorde" class="knopf knopf-klein">Akkordstimmen …</button>
+        <button type="button" id="btn-melodiezeile" class="knopf knopf-klein" title="Notenzeile über der Partitur, nur für dich">Melodie-Zeile anlegen</button>
       </div>
       <p class="hinweis">Fertige Muster gibt es, wenn du in der Partitur links auf ein Instrument tippst.</p>
     </details>
@@ -96,12 +93,11 @@
   <main>
     <div class="werkzeuge" id="werkzeuge" hidden>
       <button type="button" id="btn-spalte" class="knopf knopf-klein" aria-controls="editor"></button>
+      <button type="button" id="btn-zurueck" class="knopf knopf-klein" title="Rückgängig (Strg + Z)" aria-label="Rückgängig">↶</button>
+      <button type="button" id="btn-vor" class="knopf knopf-klein" title="Wiederholen (Strg + Y)" aria-label="Wiederholen">↷</button>
       <div id="toene" class="toene" role="group" aria-label="Ton wählen"></div>
       <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-expanded="false">weitere Töne</button>
       <button type="button" id="btn-radierer" class="knopf knopf-klein" title="Taste R" aria-pressed="false">Radierer</button>
-      <span class="abstand"></span>
-      <button type="button" id="btn-zurueck" class="knopf knopf-klein">↶ Rückgängig</button>
-      <button type="button" id="btn-vor" class="knopf knopf-klein" aria-label="Wiederholen">↷</button>
     </div>
 
     <section id="start" hidden>
@@ -125,15 +121,40 @@
   <button type="button" id="tafel-zurueck" aria-label="Seite zurück">‹</button>
   <span id="tafel-seite"></span>
   <button type="button" id="tafel-vor" aria-label="Seite vor">›</button>
-  <button type="button" id="tafel-ende">Beenden</button>
 </div>
+<button type="button" id="tafel-ende" class="schliessen dunkel tafel-ende" aria-label="Tafel beenden" title="Tafel beenden (Esc)" hidden>✕</button>
+
+<section id="spieler" class="spieler" aria-label="Abspielen" hidden>
+  <div id="spieler-video" class="spieler-video" hidden></div>
+  <div id="spieler-wahl" class="spieler-wahl" hidden>
+    <strong>Welche Aufnahme gehört zu diesem Lied?</strong>
+    <label class="feld">Musikdatei <input type="file" id="spieler-datei" accept="audio/*,video/mp4"></label>
+    <div class="feldreihe"><label class="feld">oder YouTube-Link <input type="url" id="spieler-link" placeholder="https://www.youtube.com/watch?v=…"></label>
+    <button type="button" id="spieler-laden" class="knopf knopf-klein">Laden</button></div>
+    <small>Dateien bleiben auf deinem Gerät. Beim Laden eines Links werden Daten an YouTube (Google) übertragen.</small>
+  </div>
+  <div class="spieler-leiste">
+    <button type="button" id="spieler-start" class="knopf knopf-haupt" aria-label="Pause">❚❚</button>
+    <span id="spieler-takt" class="spieler-takt"></span>
+    <input type="range" id="spieler-position" min="0" step="1" value="0" aria-label="Position im Lied">
+    <label class="haken"><input type="checkbox" id="spieler-original"> Original mitlaufen lassen</label>
+    <span id="spieler-anpassen" class="spieler-anpassen" hidden>
+      <span class="mischung"><span>Original</span><input type="range" id="spieler-mischung" min="0" max="100" value="50" aria-label="Lautstärke: Original oder Töne"><span>Töne</span></span>
+      <button type="button" id="spieler-frueher" class="knopf knopf-klein" title="Die Töne kommen zu spät: 20 Millisekunden früher">Töne früher</button>
+      <button type="button" id="spieler-spaeter" class="knopf knopf-klein" title="Die Töne kommen zu früh: 20 Millisekunden später">Töne später</button>
+      <button type="button" id="spieler-andere" class="knopf knopf-klein" title="Eine andere Aufnahme wählen">Aufnahme …</button>
+    </span>
+    <button type="button" id="spieler-zu" class="schliessen" aria-label="Abspielen beenden" title="Abspielen beenden">✕</button>
+    <p id="spieler-status" role="status" hidden></p>
+  </div>
+</section>
 
 <div id="muster" class="muster" hidden></div>
 <div id="meldung" class="meldung" role="status" hidden></div>
 
 <dialog id="dialog-import" class="dialog dialog-breit">
   <form method="dialog">
-    <h2>Lied einfügen</h2>
+    <header class="dialog-kopf"><button type="button" id="import-zurueck" class="knopf knopf-klein" hidden>‹ Zurück</button><h2>Lied einfügen</h2><button type="button" class="schliessen" data-schliessen aria-label="Schließen" title="Schließen">✕</button></header>
     <p id="import-hinweis" data-text="Liedtext hineinkopieren, am besten mit Akkorden über den Zeilen oder als [C] im Text. Überschriften wie „Strophe 1“ oder „Refrain“ werden erkannt, eine Leerzeile trennt Abschnitte.">Liedtext hineinkopieren, am besten mit Akkorden über den Zeilen oder als [C] im Text. Überschriften wie „Strophe 1“ oder „Refrain“ werden erkannt, eine Leerzeile trennt Abschnitte.</p>
     <div class="import-spalten">
       <textarea id="import-text" spellcheck="false" aria-label="Liedtext mit Akkorden" placeholder="[Strophe 1]&#10;C            G&#10;Hier steht die ers-te Zei-le&#10;Am           F&#10;und hier die zwei-te&#10;&#10;[Refrain]&#10;C   G   Am   F&#10;La la la la"></textarea>
@@ -158,8 +179,8 @@
         <div id="import-vorschau" class="import-vorschau" aria-live="polite"></div>
       </div>
     </div>
-    <div class="knopfreihe rechts">
-      <button type="submit" value="abbrechen" class="knopf" formnovalidate>Abbrechen</button>
+    <div class="knopfreihe dialog-fuss">
+      <button type="button" class="knopf" data-schliessen>Abbrechen</button>
       <button type="submit" value="ok" id="import-ok" class="knopf knopf-haupt">Partitur erstellen</button>
     </div>
   </form>
@@ -167,7 +188,7 @@
 
 <dialog id="dialog-akkorde" class="dialog dialog-breit">
   <form method="dialog">
-    <h2>Akkordstimmen</h2>
+    <header class="dialog-kopf"><h2>Akkordstimmen</h2><button type="button" class="schliessen" data-schliessen aria-label="Schließen" title="Schließen">✕</button></header>
     <p>Die App schreibt passende Töne für Boomwhackers, Stabspiele, Bassstäbe und Keyboard. Prüfe zuerst die Akkorde: Ein Feld zwischen den Strichen ist ein Takt, „–“ heißt Pause. Ein leeres Feld lässt den Abschnitt unverändert. Tonart: <span id="akkorde-tonart"></span>.</p>
     <div class="import-spalten">
       <div>
@@ -189,24 +210,36 @@
         <div id="akkorde-vorschau" class="import-vorschau" aria-live="polite"></div>
       </div>
     </div>
-    <div class="knopfreihe rechts">
-      <button type="submit" value="abbrechen" class="knopf" formnovalidate>Abbrechen</button>
+    <div class="knopfreihe dialog-fuss">
+      <button type="button" class="knopf" data-schliessen>Abbrechen</button>
       <button type="submit" value="ok" id="akkorde-ok" class="knopf knopf-haupt">Stimmen schreiben</button>
     </div>
   </form>
 </dialog>
 
-<dialog id="dialog-druck" class="dialog">
+<dialog id="dialog-druck" class="dialog dialog-breit">
   <form method="dialog">
-    <h2>Drucken</h2>
-    <fieldset><legend>Stimmen</legend><div id="druck-stimmen"></div>
-      <label class="haken"><input type="checkbox" id="druck-blass"> Nicht gewählte Stimmen blass mitdrucken</label></fieldset>
-    <fieldset><legend>Abschnitte</legend><div id="druck-abschnitte"></div></fieldset>
-    <label class="feld">Ansicht <select id="druck-ansicht"><option value="ausgeschrieben">ausgeschrieben</option><option value="kompakt">kompakt</option></select></label>
-    <label class="haken"><input type="checkbox" id="druck-melodie"> Melodie-Zeile mitdrucken (für dich, nicht für die Kinder)</label>
-    <label class="haken"><input type="checkbox" id="druck-grau"> Für Schwarz-Weiß-Kopierer (große Tonnamen statt Farben)</label>
-    <div class="knopfreihe rechts">
-      <button type="submit" value="abbrechen" class="knopf">Abbrechen</button>
+    <header class="dialog-kopf"><h2>Drucken</h2><button type="button" class="schliessen" data-schliessen aria-label="Schließen" title="Schließen">✕</button></header>
+    <div class="druck-spalten">
+      <div>
+        <label class="feld">Darstellung <select id="druck-art" autofocus><option value="kaestchen">Kästchen wie am Bildschirm</option><option value="noten">echte Noten</option></select></label>
+        <label class="feld">Blätter <select id="druck-blaetter"><option value="zusammen">alle Stimmen zusammen</option><option value="einzeln">jede Stimme auf eigenem Blatt</option></select></label>
+        <label class="feld">Takte pro Zeile <select id="druck-zeile"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select></label>
+        <label class="haken" id="druck-wdh-feld"><input type="checkbox" id="druck-wdh" checked> Wiederholungen nur einmal drucken, mit Wiederholungszeichen</label>
+        <label class="haken"><input type="checkbox" id="druck-grau"> Für Schwarz-Weiß-Kopierer (große Tonnamen statt Farben)</label>
+        <label class="haken"><input type="checkbox" id="druck-bunt"> Notenköpfe in den Farben der Boomwhackers</label>
+        <fieldset><legend>Stimmen</legend><div id="druck-stimmen"></div>
+          <label class="haken"><input type="checkbox" id="druck-blass"> Nicht gewählte Stimmen blass mitdrucken</label></fieldset>
+        <fieldset><legend>Abschnitte</legend><div id="druck-abschnitte"></div></fieldset>
+      </div>
+      <div>
+        <strong id="druck-seiten" role="status"></strong>
+        <div id="druck-vorschau" class="druck-vorschau" tabindex="0" aria-label="Vorschau"></div>
+        <small>Im nächsten Fenster kannst du statt eines Druckers auch „Als PDF speichern“ wählen.</small>
+      </div>
+    </div>
+    <div class="knopfreihe dialog-fuss">
+      <button type="button" class="knopf" data-schliessen>Abbrechen</button>
       <button type="submit" value="ok" id="druck-ok" class="knopf knopf-haupt">Drucken</button>
     </div>
   </form>
@@ -214,8 +247,8 @@
 
 <dialog id="dialog-musik" class="dialog dialog-breit">
   <form method="dialog">
-    <h2 id="musik-titel">Aus Musikdatei</h2>
-    <input type="file" id="musik-datei" accept="audio/*,video/mp4" aria-label="Musikdatei wählen">
+    <header class="dialog-kopf"><h2 id="musik-titel">Aus Musikdatei</h2><button type="button" class="schliessen" data-schliessen aria-label="Schließen" title="Schließen">✕</button></header>
+    <input type="file" id="musik-datei" autofocus accept="audio/*,video/mp4" aria-label="Musikdatei wählen">
     <div id="musik-mithoeren" hidden>
       <ol class="musik-schritte">
         <li>Füge den YouTube-Link ein und öffne das Video. Es ist dann später beim Mitspielen schon da.
@@ -256,16 +289,20 @@
         <small id="musik-gilt"></small>
       </div>
       </details>
-      <label class="haken" id="musik-melodie-feld" hidden><input type="checkbox" id="musik-melodie"> Melodie heraushören: Die Stimme wird vom Lied getrennt (dauert ein- bis zweimal so lange wie das Lied)</label>
+      <fieldset id="musik-heraus"><legend>Aus dem Gesang heraushören</legend>
+        <label class="haken" id="musik-text-feld" hidden><input type="checkbox" id="musik-text"> Liedtext</label>
+        <label class="haken" id="musik-melodie-feld" hidden><input type="checkbox" id="musik-melodie"> Melodie als Notenzeile</label>
+        <small id="musik-dauer"></small>
+      </fieldset>
       <details class="mehr" id="musik-stimme">
         <summary>Ich habe die Gesangsstimme schon als eigene Datei</summary>
         <input type="file" id="musik-gesang" accept="audio/*" aria-label="Datei mit der Gesangsstimme wählen">
         <small>Zum Beispiel „nur Gesang“ aus Ultimate Vocal Remover. Daraus entsteht die Melodie-Zeile über der Partitur.</small>
       </details>
-      <label class="haken" id="musik-text-feld" hidden><input type="checkbox" id="musik-text"> Liedtext heraushören (dauert etwa so lange wie das Lied)</label>
     </div>
-    <div class="knopfreihe rechts">
-      <button type="submit" value="abbrechen" class="knopf" formnovalidate>Abbrechen</button>
+    <div class="knopfreihe dialog-fuss">
+      <button type="button" class="knopf" data-schliessen>Abbrechen</button>
+      <button type="button" id="musik-ohne" class="knopf" hidden>Überspringen</button>
       <button type="submit" value="ok" id="musik-ok" class="knopf knopf-haupt" disabled>Weiter</button>
     </div>
   </form>
@@ -277,7 +314,10 @@
     <div id="buehne-video" class="buehne-video"></div>
     <button type="button" id="anim-tippfeld" class="tippfeld" hidden>Bei jeder „1“ hier tippen<span id="anim-tippzahl">0</span></button>
 
+    <button type="button" id="anim-schliessen" class="schliessen dunkel anim-schliessen" aria-label="Mitspielen schließen" title="Schließen (Esc)">✕</button>
+
     <section id="anim-musik" class="anim-musik" aria-label="Einstellungen" hidden>
+      <header class="dialog-kopf"><h2>Einstellungen</h2><button type="button" id="anim-musik-zu" class="schliessen" aria-label="Einstellungen schließen" title="Schließen">✕</button></header>
       <details class="mehr" name="anim" id="anim-musikteil" open>
       <summary>Musik und Tempo</summary>
       <label class="feld">Musik
@@ -328,13 +368,12 @@
       <input type="range" id="anim-position" min="0" step="1" value="0" aria-label="Position im Lied">
       <button type="button" id="anim-musik-knopf" class="knopf" aria-expanded="false" aria-controls="anim-musik">Einstellungen</button>
       <button type="button" id="anim-vollbild" class="knopf">Vollbild</button>
-      <button type="button" id="anim-schliessen" class="knopf">Schließen</button>
       <div id="anim-laeuft" class="anim-laeuft" hidden>Die Aufnahme läuft in Echtzeit. Lass dieses Fenster so lange offen. <button type="button" id="anim-abbruch" class="knopf">Aufnahme abbrechen</button></div>
     </div>
   </div>
 </dialog>
 
-<article id="druckblatt" class="partitur" aria-hidden="true"></article>
+<div id="druckblatt" aria-hidden="true"></div>
 
 <script src="data/instrumente.js"></script>
 <script src="data/boomwhacker-farben.js"></script>
@@ -351,6 +390,7 @@
 <script src="analyse.js"></script>
 <script src="melodie.js"></script>
 <script src="animation.js"></script>
+<script src="spieler.js"></script>
 <script src="musik.js"></script>
 </body>
 </html>

@@ -70,7 +70,7 @@
 
   // Ohne Töne gibt es noch nichts zu spielen, dann geht es gleich mit dem Bearbeiten weiter.
   function ersetzen(neuesLied, text, zurueck) {
-    PG.Klang.stoppen();
+    PG.Spieler.schliessen();
     lied = neuesLied;
 
     const gefuellt = lied.bausteine.some(function (b) {
@@ -234,7 +234,7 @@
     bild.alt = "";
     const instrument = auswahl(PG.INSTRUMENTE.map(function (i) { return [i.id, i.name, i.melodisch ? "Mit Tönen" : "Rhythmus"]; }), s.instrument, "Instrument", "instr-" + s.id,
       function (wert) { M.instrumentSetzen(lied, s, wert); });
-    const weg = knopf("✕", "Stimme entfernen", function () {
+    const weg = knopf("🗑", "Stimme löschen", function () {
       M.stimmeEntfernen(lied, s.id);
       fertig();
       melden("Stimme entfernt.", true);
@@ -282,7 +282,7 @@
         fertig();
         melden("Kopie angelegt und ans Ende gesetzt.");
       }),
-      knopf("✕", "Abschnitt löschen", function () {
+      knopf("🗑", "Abschnitt löschen", function () {
         M.bausteinEntfernen(lied, b.id);
         fertig();
         melden("Abschnitt gelöscht.", true);
@@ -294,7 +294,7 @@
       kasten.appendChild(zeile(
         eingabe("text", t.label, "Name des Textes", "label-" + b.id + i, function (wert) { t.label = wert; }),
         knopf("Neu verteilen", "Silben wieder gleichmäßig über die Kästchen verteilen", function () { M.textNeuVerteilen(b, i); fertig(); }),
-        knopf("✕", "Text entfernen", function () { M.textEntfernen(lied, b, i); fertig(); })
+        knopf("🗑", "Text löschen", function () { M.textEntfernen(lied, b, i); fertig(); })
       ));
       const feld = eingabe("textarea", M.textAlsString(b, i), "Liedtext", "text-" + b.id + i, function (wert) { M.textSetzen(b, i, wert); });
       feld.placeholder = "Liedtext, Silben mit Bindestrich trennen: Al-le mei-ne Ent-chen";
@@ -318,7 +318,7 @@
     li.append(
       knopf("↑", "Nach oben", function () { M.ablaufVerschieben(lied, a.id, -1); fertig(); }, i === 0),
       knopf("↓", "Nach unten", function () { M.ablaufVerschieben(lied, a.id, 1); fertig(); }, i === lied.ablauf.length - 1),
-      knopf("✕", "Aus dem Ablauf nehmen", function () { M.ablaufEntfernen(lied, a.id); fertig(); })
+      knopf("🗑", "Aus der Reihenfolge nehmen", function () { M.ablaufEntfernen(lied, a.id); fertig(); })
     );
     return li;
   }
@@ -724,7 +724,7 @@
         fertig();
         melden("Die Melodie steht jetzt auch als Stimme in der Partitur, auf ganze Schläge vereinfacht.", true);
       }), leer || lied.stimmen.length >= PG.MAX_STIMMEN],
-      ["Ausblenden", "Zurückholen: „Mehr“, „Melodie-Zeile zeigen“", zu(function () { lied.melodieAus = true; fertig(); })],
+      ["Ausblenden", "Zurückholen: „Bearbeiten“, „Stimmen“, „Melodie-Zeile zeigen“", zu(function () { lied.melodieAus = true; fertig(); })],
       ["Löschen", "Alle Noten der Melodie-Zeile entfernen", zu(function () {
         lied.bausteine.concat(lied.auftaktBaustein || []).forEach(function (b) { delete b.melodie; });
         fertig();
@@ -772,6 +772,7 @@
     const kopf = e.target.closest(".notenname"), note = e.target.closest(".note"), flaeche = e.target.closest(".notenflaeche");
     if (kopf) melodieMenue(kopf);
     if (!note && !flaeche) return;
+    if (!bearbeiten && PG.Spieler.offen()) return;
     if (!bearbeiten) { melden("Zum Ändern erst „Bearbeiten“ einschalten.", ["Bearbeiten", function () { modus(true); }]); return; }
     if (note) {
       const b = M.bausteinVon(lied, note.dataset.baustein), n = b.melodie[note.dataset.nr];
@@ -814,6 +815,7 @@
     $("import-hinweis").textContent = importMusik
       ? (importMusik.woerter ? "Akkorde und Text sind herausgehört: Bitte prüfe sie und trenne Silben mit Bindestrich." : "Die Akkorde sind herausgehört. Darunter kannst du den Liedtext schreiben, Silben mit Bindestrich getrennt.") + " Lass die Anzahl der Takte gleich, dann bleibt die Animation synchron."
       : $("import-hinweis").dataset.text;
+    $("import-zurueck").hidden = !importMusik;
     dialog.returnValue = "";
     importVorschau();
     dialog.showModal();
@@ -866,8 +868,11 @@
   ["btn-import", "start-import"].forEach(function (id) {
     $(id).addEventListener("click", function () { importOeffnen(null); });
   });
+  $("import-zurueck").addEventListener("click", function () { dialog.close("zurueck"); });
   dialog.addEventListener("input", importVorschau);
   dialog.addEventListener("close", function () {
+    if (dialog.returnValue === "zurueck") { PG.Musik.zurueck(); return; }
+    PG.Musik.aufraeumen();
     if (dialog.returnValue !== "ok") return;
     const neu = importErgebnis().lied;
     let ohneStimme = false;
@@ -974,6 +979,8 @@
     stimmenDialog.returnValue = "";
     akkordeVorschau();
     stimmenDialog.showModal();
+    const feld = $("akkorde-bausteine").querySelector("textarea");
+    if (feld) feld.focus();
   }
 
   $("btn-akkorde-neu").addEventListener("click", function () {
@@ -1049,17 +1056,25 @@
   // --- Abspielen -------------------------------------------------------------------------------------
 
   $("btn-abspielen").addEventListener("click", function () {
-    if (PG.Klang.laeuft()) { PG.Klang.stoppen(); return; }
-    const stueck = function () { return PG.Animation.baueStueck(lied, ""); };
-    if (!stueck().noten.length && !stueck().melodiezeile.length) { melden("Hier gibt es noch nichts zu hören. Trag unter „Bearbeiten“ zuerst Töne ein."); return; }
-    this.textContent = "■ Stopp";
-    PG.Klang.abspielen(stueck, lied.animation.bpm, function (schlag) {
-      PG.Render.markiere(partitur, lied, schlag);
-      if (schlag === null) $("btn-abspielen").textContent = "▶ Abspielen";
-    });
+    const stueck = PG.Animation.baueStueck(lied, "");
+    if (!stueck.noten.length && !stueck.melodiezeile.length) { melden("Hier gibt es noch nichts zu hören. Trag unter „Bearbeiten“ zuerst Töne ein."); return; }
+    PG.Spieler.umschalten();
+  });
+  // Ein Klick in die Partitur springt dorthin, solange die Abspielleiste offen ist.
+  partitur.addEventListener("click", function (e) {
+    if (bearbeiten || inTafel() || !PG.Spieler.offen() || e.target.closest("button")) return;
+    const schlag = PG.Render.schlagBei(partitur, lied, e);
+    if (schlag !== null) PG.Spieler.springen(schlag);
   });
   // Dort laufen eigene Klänge, oder es gibt keinen Stopp-Knopf.
-  ["btn-animation", "btn-tafel", "btn-musik", "btn-mithoeren"].forEach(function (id) { $(id).addEventListener("click", PG.Klang.stoppen); });
+  ["btn-animation", "btn-tafel", "btn-musik", "btn-mithoeren"].forEach(function (id) { $(id).addEventListener("click", function () { PG.Spieler.schliessen(); }); });
+
+  // Schließkreuz und „Abbrechen“ in allen Fenstern. Beide sind keine Absende-Knöpfe,
+  // sonst würde die Eingabetaste in einem Textfeld das Fenster verwerfen.
+  document.addEventListener("click", function (e) {
+    const b = e.target.closest("[data-schliessen]");
+    if (b) b.closest("dialog").close("abbrechen");
+  });
 
   // --- Tafel: seitenweise, ohne Bedienelemente -----------------------------------------------------------
 
@@ -1101,14 +1116,15 @@
 
   function leisteZeigen() {
     leiste.classList.remove("ruht");
+    $("tafel-ende").classList.remove("ruht");
     clearTimeout(ruheUhr);
-    ruheUhr = setTimeout(function () { leiste.classList.add("ruht"); }, 3000);
+    ruheUhr = setTimeout(function () { leiste.classList.add("ruht"); $("tafel-ende").classList.add("ruht"); }, 3000);
   }
 
   function tafelAn() {
     document.body.classList.add("tafel");
     $("meldung").hidden = true;
-    leiste.hidden = false;
+    leiste.hidden = $("tafel-ende").hidden = false;
     seite = 0;
     if (PG.Notenzeile.sichtbar(lied)) PG.Render.renderPartitur(lied, partitur, {}); // die Kinder brauchen die Melodie-Zeile nicht
     seitenBauen();
@@ -1119,7 +1135,7 @@
   function tafelAus() {
     if (!inTafel()) return;
     document.body.classList.remove("tafel");
-    leiste.hidden = true;
+    leiste.hidden = $("tafel-ende").hidden = true;
     if (document.fullscreenElement) document.exitFullscreen();
     zeigen();
   }
@@ -1152,6 +1168,11 @@
       return;
     }
     if (e.key === "Escape") $("muster").hidden = true;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (!document.querySelector("dialog[open]")) $("btn-speichern").click();
+      return;
+    }
     const imText = e.target.closest && e.target.closest("input, textarea, select, dialog");
     if (bearbeiten && !imText && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !document.querySelector("dialog[open]")) {
       const buchstabe = e.key.toUpperCase();
@@ -1171,7 +1192,7 @@
 
   // --- Start ------------------------------------------------------------------------------------------------
 
-  PG.App = { lied: function () { return lied; }, fertig: fertig, melden: melden, importOeffnen: importOeffnen };
+  PG.App = { lied: function () { return lied; }, fertig: fertig, melden: melden, importOeffnen: importOeffnen, partitur: partitur };
   renderToene();
   renderEditor();
   zeigen();

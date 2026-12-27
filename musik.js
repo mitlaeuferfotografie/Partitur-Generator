@@ -254,6 +254,28 @@ window.PG = window.PG || {};
   let kannTrennen = false; // der lokale Server kann den Gesang vom Lied trennen
   let stereoHolen = null; // liefert die Aufnahme als [links, rechts] mit 44100 Hz
   let gesang = null; // Verlauf der gesungenen Tonhöhe (melodie.js)
+  let stimme = null; // die vom Lied getrennte Stimme in 22050 Hz
+
+  function melodieGewollt() { return !!$("musik-gesang").files[0] || kannTrennen && $("musik-melodie").checked; }
+  function textGewollt() { return !$("musik-text-feld").hidden && $("musik-text").checked; }
+
+  // Beides läuft nur auf dem eigenen Computer. Dort ist es gleich eingeschaltet, sonst steht da, warum es fehlt.
+  async function serverSuchen() {
+    await Promise.all([textServerSuchen(), trennerSuchen()]);
+    $("musik-text").checked = !$("musik-text-feld").hidden;
+    $("musik-melodie").checked = kannTrennen;
+    dauerZeigen();
+  }
+  function dauerZeigen() {
+    const kannText = !$("musik-text-feld").hidden;
+    if (!kannText && !kannTrennen) {
+      $("musik-dauer").textContent = "Liedtext und Melodie erkennt die App nur auf deinem eigenen Computer: Öffne sie dort mit „Partitur-Generator starten“ statt über die Internetseite.";
+      return;
+    }
+    const anteil = (textGewollt() ? 0.4 : 0) + (kannTrennen && $("musik-melodie").checked ? 0.9 : 0);
+    const dauer = klangbild ? Math.max(1, Math.round(klangbild.dauer * anteil / 60)) : 0;
+    $("musik-dauer").textContent = !anteil ? "" : "Das dauert nach „Weiter“ ungefähr " + dauer + (dauer === 1 ? " Minute." : " Minuten.") + " Du kannst es dann auch überspringen.";
+  }
 
   async function trennerSuchen() {
     try { kannTrennen = location.protocol !== "file:" && (await (await fetch("/api/gesang")).json()).bereit === true; } catch (e) { kannTrennen = false; }
@@ -271,7 +293,7 @@ window.PG = window.PG || {};
     for (let i = 0; i < kanaele[0].length; i++) for (let k = 0; k < 2; k++) roh[2 * i + k] = Math.max(-1, Math.min(1, kanaele[k][i])) * 32767;
     const melden = function (anteil) {
       $("musik-balken").value = anteil;
-      status("Ich trenne die Stimme vom Lied … " + Math.round(anteil * 100) + " %. Das dauert ein- bis zweimal so lange wie das Lied.");
+      status("Ich trenne die Stimme vom Lied … " + Math.round(anteil * 100) + " %");
     };
     melden(0);
     const antwort = await fetch("/api/gesang", { method: "POST", body: roh, signal: abbruch.signal });
@@ -291,12 +313,11 @@ window.PG = window.PG || {};
   // Läuft nach „Weiter“. Ergebnis: false, wenn der Dialog mit einer Meldung offen bleiben soll.
   async function melodieErkennen() {
     const eigene = $("musik-gesang").files[0];
-    if (!eigene && !(kannTrennen && $("musik-melodie").checked)) return true;
     const nummer = lauf;
     beschaeftigt(true);
     try {
       if (eigene) status("Ich höre auf die Melodie …");
-      const stimme = eigene ? await A.dekodieren(eigene) : await gesangTrennen();
+      stimme = eigene ? await A.dekodieren(eigene) : await gesangTrennen();
       if (nummer !== lauf) return false;
       if (Math.abs(stimme.length / A.RATE - klangbild.dauer) > 4) throw new Error("Die Gesangsdatei ist nicht so lang wie das Lied. Gehört sie dazu?");
       gesang = await PG.Melodie.verlauf(stimme, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
@@ -314,6 +335,7 @@ window.PG = window.PG || {};
   function beschaeftigt(an) {
     if (an) spielen(false);
     $("musik-ok").disabled = an;
+    $("musik-ohne").hidden = !an;
     $("musik-ergebnis").hidden = an;
     $("musik-balken").hidden = !an;
     $("musik-balken").value = 0;
@@ -329,7 +351,7 @@ window.PG = window.PG || {};
     $("musik-text-feld").hidden = !bereit;
   }
 
-  function alsRohton(beginn) {
+  function alsRohton(ton, beginn) {
     const n = Math.min(LAENGE * 16000, Math.floor((ton.length / A.RATE - beginn) * 16000));
     const roh = new Int16Array(n), f = A.RATE / 16000;
     for (let i = 0; i < n; i++) {
@@ -340,7 +362,27 @@ window.PG = window.PG || {};
   }
 
   // Läuft nach „Weiter“, wenn das Häkchen gesetzt ist, und öffnet danach den nächsten Schritt.
+  // Gemessen an zwei Liedern ist der Text aus der getrennten Stimme nicht besser als aus der ganzen
+  // Aufnahme. Sie ist darum nur der zweite Versuch, wenn sonst kein Gesang zu hören ist.
   async function textErkennen() {
+    const nummer = lauf;
+    beschaeftigt(true);
+    try {
+      let gefunden = await worteAus(ton);
+      if (nummer === lauf && !gefunden.length && stimme) gefunden = await worteAus(stimme);
+      if (nummer !== lauf) return;
+      if (gefunden.length) { woerter = gefunden; dialog.close("ok"); return; }
+      status("Ich höre in dieser Aufnahme keinen Gesang. „Weiter“ geht es ohne Text.");
+    } catch (fehler) {
+      abbruch.abort();
+      if (nummer !== lauf) return;
+      status((fehler.message || "Die Texterkennung ist fehlgeschlagen.") + " „Weiter“ geht es ohne Text.");
+    }
+    $("musik-text").checked = false;
+    beschaeftigt(false);
+  }
+
+  async function worteAus(ton) {
     const nummer = lauf;
     const anfang = Math.max(0, ergebnis.takte[von].zeit - 1), ende = Math.min(ton.length / A.RATE, ergebnis.ende);
     const stuecke = [];
@@ -348,12 +390,11 @@ window.PG = window.PG || {};
     const funde = [];
     let naechstes = 0, fertig = 0;
     const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten. Das dauert etwa so lange wie das Lied."); };
-    beschaeftigt(true);
     melden();
     async function arbeiter() {
       while (naechstes < stuecke.length && nummer === lauf) {
         const i = naechstes++, beginn = stuecke[i];
-        const antwort = await fetch("/api/text", { method: "POST", body: alsRohton(beginn), signal: abbruch.signal });
+        const antwort = await fetch("/api/text", { method: "POST", body: alsRohton(ton, beginn), signal: abbruch.signal });
         const daten = await antwort.json();
         if (!antwort.ok) throw new Error(daten.fehler);
         // In der Überlappung gilt bis zur Mitte das frühere, danach das spätere Stück.
@@ -365,20 +406,8 @@ window.PG = window.PG || {};
         if (nummer === lauf) { $("musik-balken").value = fertig / stuecke.length; melden(); }
       }
     }
-    try {
-      await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
-      if (nummer !== lauf) return;
-      woerter = saeubern(funde.flat());
-      if (woerter.length) { dialog.close("ok"); return; }
-      woerter = null;
-      status("Ich höre in dieser Aufnahme keinen Gesang. „Weiter“ geht es ohne Text.");
-    } catch (fehler) {
-      abbruch.abort();
-      if (nummer !== lauf) return;
-      status((fehler.message || "Die Texterkennung ist fehlgeschlagen.") + " „Weiter“ geht es ohne Text.");
-    }
-    $("musik-text").checked = false;
-    beschaeftigt(false);
+    await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+    return saeubern(funde.flat());
   }
   let abbruch = null;
 
@@ -437,6 +466,7 @@ window.PG = window.PG || {};
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
     status((datei ? name : "Mitgehört (" + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
     $("musik-ok").disabled = false;
+    dauerZeigen();
     aktiv = -1;
     auswahlZeigen();
   }
@@ -602,7 +632,15 @@ window.PG = window.PG || {};
     klangbild = null;
     ergebnis = null;
     stereoHolen = null;
-    gesang = null;
+    gesang = stimme = null;
+  }
+
+  // „Zurück“ aus dem nächsten Schritt: Erkanntes und Korrekturen sind noch da.
+  function zurueck() {
+    dialog.returnValue = "";
+    beschaeftigt(false);
+    zeichnen();
+    dialog.showModal();
   }
 
   function oeffnen(mit) {
@@ -616,10 +654,11 @@ window.PG = window.PG || {};
     $("musik-ergebnis").hidden = true;
     $("musik-balken").hidden = true;
     $("musik-ok").disabled = true;
+    $("musik-ohne").hidden = true;
     status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
-    textServerSuchen();
-    trennerSuchen();
+    if (mit) $("musik-link").focus();
+    serverSuchen();
   }
 
   ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", function () { oeffnen(false); }); });
@@ -655,30 +694,36 @@ window.PG = window.PG || {};
     if (e.key === "Enter") { e.preventDefault(); this.blur(); }
   });
   $("musik-ok").addEventListener("click", async function (e) {
-    const text = !$("musik-text-feld").hidden && $("musik-text").checked;
-    if (!text && !$("musik-gesang").files[0] && !(kannTrennen && $("musik-melodie").checked)) return;
+    const text = textGewollt() && !woerter, melodie = melodieGewollt() && !gesang;
+    if (!text && !melodie) return;
     e.preventDefault();
     abbruch = new AbortController();
-    if (!gesang && !await melodieErkennen()) return;
+    if (melodie && !await melodieErkennen()) return;
     if (text) textErkennen();
     else dialog.close("ok");
   });
+  $("musik-ohne").addEventListener("click", function () { dialog.close("ok"); });
+  $("musik-gesang").addEventListener("change", function () { gesang = null; });
+  ["musik-text", "musik-melodie"].forEach(function (id) { $(id).addEventListener("change", dauerZeigen); });
   $("musik-teilen").addEventListener("click", teilen);
   $("musik-verbinden").addEventListener("click", verbinden);
   $("musik-von").addEventListener("click", function () { von = gewaehlt; bis = Math.max(bis, von); zeichnen(); });
   $("musik-bis").addEventListener("click", function () { bis = gewaehlt; von = Math.min(von, bis); zeichnen(); });
   dialog.addEventListener("close", function () {
     lauf++;
+    if (abbruch) abbruch.abort();
+    spielen(false);
     if (dialog.returnValue === "ok" && ergebnis) {
       const zeiten = ergebnis.takte.slice(von, bis + 1).map(function (t) { return t.zeit; });
-      const gesetzt = woerterMitSchlag();
+      const gesetzt = textGewollt() ? woerterMitSchlag() : null;
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: !datei ? "" : datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
-        gesang: gesang, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
+        gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
         datei: datei, zeiten: zeiten, youtube: datei ? null : PG.Animation.youtubeId($("musik-link").value),
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });
-    }
-    aufraeumen();
+    } else aufraeumen();
   });
+
+  PG.Musik = { zurueck: zurueck, aufraeumen: aufraeumen };
 })();

@@ -16,10 +16,14 @@ Fachlicher Hintergrund und Entscheidungen stehen in
 
 ## Bedienung
 
-Zu sehen ist nur die Partitur mit fünf Knöpfen: „Neues Lied“, „Bearbeiten“,
-„Mitspielen“, „Tafel“ und „Mehr“ (Speichern, Drucken). Ändern lässt sich etwas erst
-nach „Bearbeiten“. Dann erscheinen Töne, Radierer, Rückgängig und die Seitenspalte
-mit Stimmen, Abschnitten und Einstellungen.
+Zu sehen ist nur die Partitur mit sechs Knöpfen: links „Datei“ (neues Lied, Öffnen,
+Speichern) und „Bearbeiten“, rechts „Abspielen“, „Mitspielen“, „Drucken“ und „Tafel“.
+Ändern lässt sich etwas erst nach „Bearbeiten“. Dann erscheinen Rückgängig, Töne,
+Radierer und die Seitenspalte mit Stimmen, Abschnitten und Einstellungen.
+
+Alle Fenster folgen denselben Regeln: Schließkreuz oben rechts, „Zurück“ oben links,
+unten rechts „Abbrechen“ und daneben die Hauptaktion. Löschen hat einen Papierkorb,
+kein Kreuz. Die Abspielleiste sitzt unten.
 
 ## Funktionsumfang
 
@@ -67,15 +71,22 @@ mit Stimmen, Abschnitten und Einstellungen.
 - Silben frei verschiebbar; getrennt wird nur an eingegebenen Bindestrichen
 - Ansicht ausgeschrieben oder kompakt
 - **Tafel:** Vollbild, seitenweise (Tippen rechts/links, Pfeiltasten)
-- **Druck:** A4 quer, Auswahl von Stimmen und Abschnitten, S/W-Modus
+- **Druck:** A4 quer mit Vorschau und Seitenzahl. Als Kästchen oder in echten Noten (Notenköpfe
+  auf Wunsch in Boomwhacker-Farben, Schlaginstrumente auf einer Linie), alle Stimmen zusammen
+  oder jede auf eigenem Blatt. Wiederholungen werden nur einmal gedruckt, mit Wiederholungszeichen, Anzahl und
+  Ablauf in der Kopfzeile. Auswahl von Stimmen und Abschnitten, Takte pro Zeile, S/W-Modus.
+  „Als PDF speichern“ bietet der Druckdialog des Browsers
 - **Mitspiel-Animation:** Töne fallen oder laufen auf eine Linie zu, synchron zu
   eigener Musikdatei, YouTube-Video oder Metronom. Synchronisiert wird
   automatisch (Musikdatei) oder durch Tippen auf die „1“ jedes Taktes. Export als Video (nicht bei YouTube)
 - **Abspielen:** spielt die Partitur mit einem eigenen Klang je Instrument, die Melodie etwas
-  lauter. Eine Markierung läuft in der Partitur mit. Die Klänge werden im Browser berechnet, es gibt keine Aufnahmen
+  lauter. Eine Markierung läuft in der Partitur mit, ein Klick in die Partitur springt dorthin. Die Klänge werden im Browser berechnet, es gibt keine Aufnahmen
+- **Original mitlaufen lassen:** In der Abspielleiste läuft auf Wunsch die eigene Musikdatei oder das
+  YouTube-Video mit. Regler für die Lautstärke, „Töne früher“ und „Töne später“ für den genauen Einsatz.
+  Bei einer unbekannten Datei sucht die App Tempo und Beginn selbst
 - **Melodie-Zeile:** schmale Notenzeile über der Partitur, nur für die Lehrkraft. Auf der
   Tafel fehlt sie immer, im Druck nur auf Wunsch. Sie entsteht aus einer Aufnahme (lokal wird
-  der Gesang abgetrennt, sonst genügt eine Datei „nur Gesang“) oder von Hand: unter „Mehr“
+  der Gesang abgetrennt, sonst genügt eine Datei „nur Gesang“) oder von Hand: unter „Bearbeiten“, „Stimmen“
   anlegen und beim Bearbeiten in die Notenlinien tippen. Ein Tipp auf „Melodie“ schaltet den
   Ton ab, blendet sie aus oder schreibt sie vereinfacht als Stimme in die Partitur
 - **Hörprobe:** In der Animation spielt die App die Melodie, die Begleitung oder alle Töne
@@ -102,8 +113,9 @@ ffmpeg mit Whisper-Filter (`ffmpeg -filters` zeigt `whisper`) und das Modell
 wird nicht ins Repo aufgenommen. Die Aufnahme bleibt auf dem Computer.
 
 Gemessen an fünf Liedern: je nach Lied 71 bis 95 % der Wörter richtig. Die Wörter
-sitzen (an zwei Liedern gemessen) zu rund 90 % höchstens einen Schlag daneben. Dauer: etwa so
-lange wie das Lied.
+sitzen (an zwei Liedern gemessen) zu rund 90 % höchstens einen Schlag daneben. Dauer: etwa ein
+Drittel der Liedlänge. Text aus der abgetrennten Gesangsstimme war im Vergleich an zwei Liedern nicht besser
+(73 statt 72 % der Wörter); sie dient darum nur als zweiter Versuch.
 
 ### Melodieerkennung einrichten
 
@@ -111,10 +123,11 @@ Auch nur mit dem lokalen Server. Nötig sind Python mit `numpy` und `onnxruntime
 Modell `UVR-MDX-NET-Inst_HQ_3.onnx` (67 MB, aus Ultimate Vocal Remover) von
 <https://github.com/TRvlvr/model_repo/releases> in `modelle/` oder im Ordner `uvr_models`
 des Benutzers. Die Aufnahme bleibt auf dem Computer, und die abgetrennte Stimme wird nicht
-gespeichert. Dauer: ein- bis zweimal so lange wie das Lied (gemessen: 61 s für 40 s).
+gespeichert. Dauer: halb bis eineinhalbmal so lange wie das Lied (gemessen: 90 s für 184 s, 61 s für 40 s).
 
 Erkannt werden ein Ton zur Zeit und ganze oder halbe Schläge. Gesprochenes, Chorsatz und
-Verzierungen gehen schief. Abschnitte, die mehrmals vorkommen, werden gemittelt.
+Verzierungen gehen schief. Abschnitte, die mehrmals vorkommen, werden gemittelt. Bei einem
+rau gesungenen Lied stimmte verglichen mit den gedruckten Noten nur gut ein Drittel der Töne.
 
 ## Dateien
 
@@ -131,8 +144,9 @@ analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“ und „Mithören“
 rhythmus.js                Rhythmusvorschläge für Schlaginstrumente
 melodie.js                 Gesungene Tonhöhe verfolgen und in Noten umsetzen
-notenzeile.js              Melodie-Zeile als Notenbild (SVG)
-klang.js                   Instrumentenklänge und Abspielen der Partitur
+notenzeile.js              Notenbild (SVG): Melodie-Zeile und Druck in echten Noten
+klang.js                   Instrumentenklänge
+spieler.js                 Abspielleiste, Original mitlaufen lassen
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
 serve.js                   Lokaler Server mit Texterkennung und Gesangstrennung
 trennen.py                 Trennt den Gesang vom Lied (aufgerufen von serve.js)
