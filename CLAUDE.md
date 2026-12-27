@@ -41,3 +41,6 @@
   Häkchen laden, Größe nennen, einmal laden und behalten. Kein Server, keine Musik hochladen.
   In `lib/transformers.web.min.js` sind nur die beiden ONNX-Importe auf `./ort.webgpu.min.mjs`
   umgeschrieben. `trennen.py` und `erkenner-arbeiter.js` rechnen dasselbe, Änderungen in beiden machen.
+- Melodie-Zeile: Die Gewichte in `melodie.js` sind an drei Liedern mit gedruckten Noten geprüft
+  (richtige Töne 84, 63 und 86 %, vorher 57, 29 und 78 %). Vor Änderungen dort neu messen. Die Noten
+  sind geschützt und gehören nicht ins Repo. Silben werden vor der Melodie gesetzt, sie geben ihr den Rhythmus.

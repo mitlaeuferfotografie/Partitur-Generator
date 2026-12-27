@@ -879,10 +879,11 @@
     if (importMusik && importMusik.zeiten.length > 1) {
       Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name } : { quelle: "youtube", mitgehoert: true, youtube: importMusik.youtube || "" },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
+      // zuerst die Silben, sie geben der Melodie den Rhythmus
+      if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       if (importMusik.gesang && neu.taktart === importMusik.taktart) {
         ohneStimme = !PG.Melodie.eintragen(neu, importMusik.gesang, importMusik.zeiten.concat(importMusik.ende), Number($("import-transponieren").value));
       }
-      if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
       if (importMusik.youtube) PG.Animation.videoMerken(importMusik.youtube);
     }

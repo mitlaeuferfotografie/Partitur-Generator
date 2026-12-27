@@ -96,18 +96,13 @@ window.PG = window.PG || {};
       sicher[i] = z === stumm ? 0 : Math.max(0, guete[i][z]);
       z = wege[i][z];
     }
-    return { hoehe: hoehe, sicher: sicher, pegel: pegel, schritt: HOP / RATE };
+    return { hoehe: hoehe, sicher: sicher, pegel: pegel, guete: guete, schritt: HOP / RATE };
   }
 
   // --- Vom Verlauf zu Noten ------------------------------------------------------------
 
   const TEILUNG = 2; // Achtel
   const MITTE = 71; // h': um diese Höhe herum liegt eine Melodie gut im Notensystem
-  const DUR = [0, 2, 4, 5, 7, 9, 11];
-
-  function mitte(werte) { return werte.slice().sort(function (a, b) { return a - b; })[Math.floor(werte.length / 2)]; }
-
-  function leiter(tonart) { return DUR.map(function (t) { return (t + (tonart % 12) + (tonart >= 12 ? 3 : 0)) % 12; }); }
 
   // Wie weit die Aufnahme neben 440 Hz liegt, in Halbtönen
   function verstimmung(v) {
@@ -120,25 +115,36 @@ window.PG = window.PG || {};
     return Math.atan2(sin, cos) / (2 * Math.PI);
   }
 
-  // Was in jedem Achtel eines Durchgangs zu hören ist: Anteil je Halbton, Anteil Stille, Neueinsatz.
+  // Gewichte, eingestellt an zwei Liedern mit gedruckten Noten und an einem dritten geprüft.
+  const FEINHEIT = 0.3; // Anteil der feinen Messwerte gegenüber der fertigen Tonkurve
+  const WECHSEL = 0.02, WEITE = 0.002; // Abzug für einen neuen Ton und je Halbton Abstand
+  const FREMD = 0.45, AKKORDTON = 0.04; // Abzug für Töne, die in der Nähe nicht vorkommen; Zuschlag im Akkord
+  const SILBE = 0.05, OHNE_SILBE = 0.025, NEU_AB = 0.6; // Töne beginnen mit einer Silbe
+  const STILLE = 0.45, STILLE_BEI_SILBE = 0.55;
+
+  // Was in jedem Achtel eines Durchgangs zu hören ist
   function felderVon(v, zeiten, vonTakt, takte, vpt, stimmung) {
     const felder = [], proTakt = vpt * TEILUNG;
     for (let f = 0; f < takte * proTakt; f++) {
       const t = vonTakt + Math.floor(f / proTakt), dauer = zeiten[t + 1] - zeiten[t];
       if (!dauer) return null;
       const a = Math.round((zeiten[t] + dauer * (f % proTakt) / proTakt) / v.schritt), z = Math.round((zeiten[t] + dauer * (f % proTakt + 1) / proTakt) / v.schritt);
-      const feld = { toene: new Map(), stille: 0, neu: 0 };
+      const feld = { toene: new Float64Array(128), stille: 0, neu: 0 };
       let summe = 0;
       for (let i = a; i < z; i++) {
-        const h = v.hoehe[i];
         // Am Anfang gleitet die Stimme oft noch zum Ton hin, das zählt weniger.
-        const w = i - a < (z - a) * 0.25 ? 0.5 : 1;
+        const h = v.hoehe[i], w = i - a < (z - a) * 0.25 ? 0.5 : 1;
         summe += w;
         if (!h) { feld.stille += w; continue; }
-        const ton = Math.round(h - stimmung), daneben = h - stimmung - ton;
-        feld.toene.set(ton, (feld.toene.get(ton) || 0) + w * (1 - Math.abs(daneben)));
+        const ton = Math.round(h - stimmung);
+        feld.toene[ton] += w * (1 - Math.abs(h - stimmung - ton)) * (1 - FEINHEIT);
+        const g = v.guete[i]; // auch die Nachbartöne merken, falls sich die Tonkurve geirrt hat
+        for (let k = Math.max(TIEF + 1, ton - 14); k <= Math.min(HOCH - 1, ton + 14); k++) {
+          const m = Math.round((k + stimmung - TIEF) * FEIN);
+          feld.toene[k] += w * FEINHEIT * Math.max(0, Math.max(g[m - 1] || 0, g[m] || 0, g[m + 1] || 0));
+        }
       }
-      feld.toene.forEach(function (w, ton) { feld.toene.set(ton, w / summe); });
+      for (let k = 0; k < 128; k++) feld.toene[k] /= summe || 1;
       feld.stille /= summe || 1;
       // Neue Silbe: kurz vor oder nach der Grenze wird es leise und dann wieder laut.
       let tal = Infinity, davor = 0, danach = 0;
@@ -149,48 +155,89 @@ window.PG = window.PG || {};
         if (k > 0) danach = Math.max(danach, p);
       }
       feld.neu = 1 - tal / (Math.min(davor, danach) || 1);
+      let lage = 0; // stärkster Ton, für die Oktavlage
+      for (let k = 1; k < 128; k++) if (feld.toene[k] > feld.toene[lage]) lage = k;
+      feld.lage = feld.stille < 0.5 ? lage : 0;
       felder.push(feld);
     }
     return felder;
   }
 
-  // Mittelt mehrere Durchgänge desselben Abschnitts; hohe und tiefe Stimmen werden auf eine Lage gebracht.
-  function mitteln(durchgaenge) {
-    const lage = durchgaenge.map(function (felder) {
-      const toene = [];
-      felder.forEach(function (f) { f.toene.forEach(function (w, ton) { if (w > 0.3) toene.push(ton); }); });
-      return toene.length >= felder.length * 0.08 ? mitte(toene) : null; // null: hier wird nicht gesungen
-    });
-    const gesungen = durchgaenge.filter(function (d, i) { return lage[i] !== null; }), lagen = lage.filter(function (l) { return l !== null; });
+  // Männer, Frauen und Chor singen in verschiedenen Oktaven. Je zwei Takte wird die passende
+  // Verschiebung gesucht; sie wechselt nur, wenn sich das klar lohnt.
+  function oktaven(felder, proTakt) {
+    const block = 2 * proTakt, moeglich = [-24, -12, 0, 12, 24], n = Math.ceil(felder.length / block), wege = [];
+    let wert = moeglich.map(function () { return 0; });
+    for (let b = 0; b < n; b++) {
+      const weg = [], toene = felder.slice(b * block, (b + 1) * block).map(function (f) { return f.lage; }).filter(Boolean);
+      const neu = moeglich.map(function (o, k) {
+        let p = Infinity;
+        wert.forEach(function (w, j) { const q = w + (j === k ? 0 : 5); if (q < p) { p = q; weg[k] = j; } });
+        return p + toene.reduce(function (s, t) { return s + Math.pow(Math.max(0, Math.abs(t + o - MITTE + 3) - 4) / 6, 2); }, 0);
+      });
+      wert = neu; wege.push(weg);
+    }
+    let k = wert.indexOf(Math.min.apply(null, wert));
+    const o = new Array(n);
+    for (let b = n - 1; b >= 0; b--) { o[b] = moeglich[k]; k = wege[b][k]; }
+    return felder.map(function (f, i) { return o[Math.floor(i / block)]; });
+  }
+
+  // Mittelt mehrere Durchgänge desselben Abschnitts in gemeinsamer Oktavlage.
+  function mitteln(durchgaenge, proTakt) {
+    const gesungen = durchgaenge.filter(function (d) { return d.felder.filter(function (f) { return f.lage; }).length >= d.felder.length * 0.08; });
     if (!gesungen.length) return null;
-    return gesungen[0].map(function (nichts, f) {
-      const neu = { toene: new Map(), stille: 0, neu: 0 };
-      gesungen.forEach(function (felder, i) {
-        const versatz = 12 * Math.round((MITTE - 1 - lagen[i]) / 12);
-        neu.stille += felder[f].stille / gesungen.length;
-        neu.neu += felder[f].neu / gesungen.length;
-        felder[f].toene.forEach(function (w, ton) { neu.toene.set(ton + versatz, (neu.toene.get(ton + versatz) || 0) + w / gesungen.length); });
+    const lagen = gesungen.map(function (d) { return oktaven(d.felder, proTakt); }), mitText = gesungen.filter(function (d) { return d.silben; });
+    return gesungen[0].felder.map(function (nichts, f) {
+      const neu = { toene: new Float64Array(128), stille: 0, neu: 0, silbe: mitText.length ? 0 : -1 };
+      gesungen.forEach(function (d, i) {
+        const x = d.felder[f], o = lagen[i][f];
+        neu.stille += x.stille / gesungen.length;
+        neu.neu += x.neu / gesungen.length;
+        for (let k = 30; k < 100; k++) if (x.toene[k]) neu.toene[k + o] += x.toene[k] / gesungen.length;
+        if (d.silben && d.silben.has(f)) neu.silbe += 1 / mitText.length;
       });
       return neu;
     });
   }
 
-  // Wählt je Achtel den Ton: Was klingt, zählt am meisten; Töne der Tonart und ruhige Verläufe werden bevorzugt.
-  function notenAus(felder, tonleiter) {
+  // Welche der zwölf Töne in der Nähe eines Takts vorkommen, in den Akkorden und im Gesang. So darf
+  // die Tonart mitten im Lied wechseln.
+  function umfeld(felder, akkorde, proTakt) {
+    const takte = felder.length / proTakt, je = [];
+    for (let t = 0; t < takte; t++) {
+      const w = new Float64Array(12);
+      let s = 0;
+      for (let i = t * proTakt; i < (t + 1) * proTakt; i++) for (let k = 0; k < 128; k++) { w[k % 12] += felder[i].toene[k]; s += felder[i].toene[k]; }
+      for (let k = 0; k < 12; k++) w[k] /= s || 1;
+      (akkorde[t] || []).forEach(function (ton) { w[ton] += 0.25; });
+      je.push(w);
+    }
+    return je.map(function (nichts, t) {
+      const w = new Float64Array(12);
+      je.forEach(function (x, u) { const g = Math.exp(-Math.abs(u - t) / 2.5); for (let k = 0; k < 12; k++) w[k] += g * x[k]; });
+      const grenze = Array.from(w).sort(function (a, b) { return b - a; })[5] || 1;
+      return w.map(function (x) { return Math.min(1, x / grenze); });
+    });
+  }
+
+  // Wählt je Achtel den Ton und die Stellen, an denen ein Ton neu beginnt.
+  function notenAus(felder, nah, akkorde, proTakt) {
     const stufen = [0];
     for (let t = 53; t <= 88; t++) stufen.push(t);
     let wert = stufen.map(function () { return 0; });
     const wege = [];
-    felder.forEach(function (f) {
-      const weg = [];
+    felder.forEach(function (f, i) {
+      const weg = [], t = Math.floor(i / proTakt), einsatz = f.silbe < 0 ? 0 : SILBE * f.silbe - OHNE_SILBE * (1 - f.silbe);
       wert = stufen.map(function (ton, k) {
         let p = -Infinity;
         wert.forEach(function (w, j) {
-          const q = w - (j === k ? 0 : !ton || !stufen[j] ? 0.12 : 0.12 + 0.012 * Math.abs(stufen[j] - ton));
+          const q = w - (j === k ? 0 : !ton ? WECHSEL : (stufen[j] ? WECHSEL + WEITE * Math.abs(stufen[j] - ton) : WECHSEL) - einsatz);
           if (q > p) { p = q; weg[k] = j; }
         });
-        const klingt = !ton ? f.stille * 0.8 : (f.toene.get(ton) || 0) + 0.25 * ((f.toene.get(ton - 1) || 0) + (f.toene.get(ton + 1) || 0));
-        return p + klingt - (ton && !tonleiter.includes(ton % 12) ? 0.2 : 0);
+        if (!ton) return p + f.stille * STILLE - (f.silbe > 0 ? STILLE_BEI_SILBE * f.silbe : 0);
+        const klingt = f.toene[ton] + 0.2 * (f.toene[ton - 1] + f.toene[ton + 1]);
+        return p + klingt - FREMD * (1 - nah[t][ton % 12]) + ((akkorde[t] || []).includes(ton % 12) ? AKKORDTON : 0);
       });
       wege.push(weg);
     });
@@ -199,44 +246,50 @@ window.PG = window.PG || {};
     for (let i = felder.length - 1; i >= 0; i--) { folge.unshift(stufen[k]); k = wege[i][k]; }
     const noten = [];
     folge.forEach(function (ton, i) {
-      const letzte = noten[noten.length - 1], dran = letzte && letzte.start + letzte.dauer === i / TEILUNG;
+      const letzte = noten[noten.length - 1], dran = letzte && letzte.start + letzte.dauer === i / TEILUNG, f = felder[i];
       if (!ton) {
         // Ein einzelnes stilles Achtel ist meist nur Luftholen.
         if (dran && folge[i + 1] && i % TEILUNG) letzte.dauer += 1 / TEILUNG;
         return;
       }
-      if (dran && letzte.ton === ton && felder[i].neu < (i % TEILUNG ? 0.75 : 0.6)) letzte.dauer += 1 / TEILUNG;
+      const neu = f.silbe < 0 ? f.neu >= (i % TEILUNG ? 0.75 : 0.6) : f.silbe + 0.5 * f.neu >= NEU_AB;
+      if (dran && letzte.ton === ton && !neu) letzte.dauer += 1 / TEILUNG;
       else noten.push({ start: i / TEILUNG, dauer: 1 / TEILUNG, ton: ton });
     });
     return noten;
   }
 
+  // Töne der Akkorde je Takt, als Zahlen 0 bis 11
+  function akkordToene(b) {
+    return (b.akkorde || []).map(function (t) {
+      const s = new Set();
+      String(t).split(/\s+/).forEach(function (name) {
+        const a = PG.Import.leseAkkord(name, true);
+        if (a && !a.pause) a.toene.forEach(function (x) { s.add((a.grund + x + 24) % 12); });
+      });
+      return Array.from(s);
+    });
+  }
+
   // Schreibt die Melodie in die Abschnitte des Lieds. zeiten: Beginn aller Takte und das Ende.
-  // Ergebnis: Anteil der Schläge mit einem Ton (0 = keine Stimme gefunden).
+  // Sitzen die Silben schon, geben sie vor, wo ein Ton beginnt. Ergebnis: Anteil der Schläge mit
+  // einem Ton (0 = keine Stimme gefunden).
   function eintragen(lied, v, zeiten, transponieren) {
-    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), stimmung = verstimmung(v), durchgaenge = new Map();
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), proTakt = vpt * TEILUNG, stimmung = verstimmung(v), durchgaenge = new Map();
     let takt = 0;
     M.zeitachse(lied).forEach(function (e) {
       if (e.istAuftakt) return;
-      const takte = e.baustein.laengeTakte, felder = takt + takte < zeiten.length ? felderVon(v, zeiten, takt, takte, vpt, stimmung) : null;
-      if (felder) durchgaenge.set(e.baustein, (durchgaenge.get(e.baustein) || []).concat([felder]));
+      const takte = e.baustein.laengeTakte, felder = takt + takte < zeiten.length ? felderVon(v, zeiten, takt, takte, vpt, stimmung) : null, text = e.baustein.texte[e.textIndex];
+      const silben = text && text.silben.length ? new Set(text.silben.map(function (s) { return Math.round(s.position * TEILUNG); })) : null;
+      if (felder) durchgaenge.set(e.baustein, (durchgaenge.get(e.baustein) || []).concat([{ felder: felder, silben: silben }]));
       takt += takte;
     });
-    // Die Tonart der Akkorde gilt, außer die Melodie passt klar besser zu einer anderen.
-    const anteil = new Array(12).fill(0);
-    let gesamt = 0;
-    durchgaenge.forEach(function (liste) { liste.flat().forEach(function (f) { f.toene.forEach(function (w, ton) { anteil[ton % 12] += w; gesamt += w; }); }); });
-    if (!gesamt) return 0;
-    const passt = function (t) { return leiter(t).reduce(function (n, ton) { return n + anteil[ton]; }, 0) / gesamt; };
-    let tonart = PG.Harmonie.tonartVon(lied) - transponieren;
-    tonart = tonart >= 12 ? 12 + (tonart + 24) % 12 : (tonart + 24) % 12;
-    for (let t = 0; t < 12; t++) if (passt(t) > passt(tonart) + 0.1) tonart = t;
     let toene = 0, schlaege = 0;
     durchgaenge.forEach(function (liste, b) {
-      const felder = mitteln(liste);
+      const felder = mitteln(liste, proTakt), akkorde = akkordToene(b).map(function (a) { return a.map(function (x) { return (x - transponieren + 24) % 12; }); });
       schlaege += b.laengeViertel;
       if (!felder) return;
-      b.melodie = notenAus(felder, leiter(tonart)).map(function (n) { return { start: n.start, dauer: n.dauer, ton: n.ton + transponieren }; });
+      b.melodie = notenAus(felder, umfeld(felder, akkorde, proTakt), akkorde, proTakt).map(function (n) { return { start: n.start, dauer: n.dauer, ton: n.ton + transponieren }; });
       b.melodie.forEach(function (n) { toene += n.dauer; });
     });
     return toene / schlaege;
