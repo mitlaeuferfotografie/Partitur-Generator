@@ -32,7 +32,7 @@ mit Stimmen, Abschnitten und Einstellungen.
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
-  Edge am Computer (sonst fehlt der Menüpunkt). Der Ton bleibt im Arbeitsspeicher und
+  Edge am Computer (sonst ist der Menüpunkt grau und nennt den Grund). Der Ton bleibt im Arbeitsspeicher und
   wird beim Schließen des Fensters verworfen. Das Tempo gilt danach auch für das Video
   in der Animation, dort muss nur noch der Link eingefügt werden. Sekunde 0 ist der
   erste hörbare Ton: Beginnt ein Video still, stellt „Im Takt tippen“ (4 Takte) den

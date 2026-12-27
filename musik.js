@@ -529,9 +529,13 @@ window.PG = window.PG || {};
 
   ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", function () { oeffnen(false); }); });
   ["btn-mithoeren", "start-mithoeren"].forEach(function (id) {
-    $(id).hidden = !KANN_MITHOEREN;
+    $(id).disabled = !KANN_MITHOEREN;
     $(id).addEventListener("click", function () { oeffnen(true); });
   });
+  if (!KANN_MITHOEREN) {
+    $("btn-mithoeren").textContent = "Mithören (nur Chrome, Edge)";
+    $("start-mithoeren").querySelector("span").textContent = "Geht nur in Chrome oder Edge am Computer. Dieser Browser gibt den Ton anderer Tabs nicht weiter.";
+  }
   $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(); });
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !mithoeren) document.title = SEITENTITEL; });
   $("musik-datei").addEventListener("change", function () { if (this.files[0]) laden(this.files[0]); });

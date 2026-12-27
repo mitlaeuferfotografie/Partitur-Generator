@@ -125,6 +125,8 @@ main { flex: 1; min-width: 0; padding: 12px 16px; }
   border: 1px solid var(--rand); border-radius: 10px; background: #fff; cursor: pointer;
 }
 .startkarten button:hover { border-color: var(--akzent); }
+.startkarten button:disabled { background: transparent; border-style: dashed; cursor: default; opacity: 1; }
+.startkarten button:disabled:hover { border-color: var(--rand); }
 .startkarten strong { font-size: 18px; }
 .startkarten span { color: var(--leise); }
 
