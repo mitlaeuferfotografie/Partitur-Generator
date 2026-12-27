@@ -33,6 +33,7 @@
       <div class="menue-liste">
         <button type="button" id="btn-speichern">Speichern</button>
         <button type="button" id="btn-drucken">Drucken</button>
+        <button type="button" id="btn-melodiezeile">Melodie-Zeile anlegen</button>
       </div>
     </details>
   </nav>
@@ -202,6 +203,7 @@
       <label class="haken"><input type="checkbox" id="druck-blass"> Nicht gewählte Stimmen blass mitdrucken</label></fieldset>
     <fieldset><legend>Abschnitte</legend><div id="druck-abschnitte"></div></fieldset>
     <label class="feld">Ansicht <select id="druck-ansicht"><option value="ausgeschrieben">ausgeschrieben</option><option value="kompakt">kompakt</option></select></label>
+    <label class="haken"><input type="checkbox" id="druck-melodie"> Melodie-Zeile mitdrucken (für dich, nicht für die Kinder)</label>
     <label class="haken"><input type="checkbox" id="druck-grau"> Für Schwarz-Weiß-Kopierer (große Tonnamen statt Farben)</label>
     <div class="knopfreihe rechts">
       <button type="submit" value="abbrechen" class="knopf">Abbrechen</button>
@@ -253,6 +255,12 @@
         <button type="button" id="musik-bis" class="knopf knopf-klein">Partitur endet hier</button>
         <small id="musik-gilt"></small>
       </div>
+      </details>
+      <label class="haken" id="musik-melodie-feld" hidden><input type="checkbox" id="musik-melodie"> Melodie heraushören: Die Stimme wird vom Lied getrennt (dauert ein- bis zweimal so lange wie das Lied)</label>
+      <details class="mehr" id="musik-stimme">
+        <summary>Ich habe die Gesangsstimme schon als eigene Datei</summary>
+        <input type="file" id="musik-gesang" accept="audio/*" aria-label="Datei mit der Gesangsstimme wählen">
+        <small>Zum Beispiel „nur Gesang“ aus Ultimate Vocal Remover. Daraus entsteht die Melodie-Zeile über der Partitur.</small>
       </details>
       <label class="haken" id="musik-text-feld" hidden><input type="checkbox" id="musik-text"> Liedtext heraushören (dauert etwa so lange wie das Lied)</label>
     </div>
@@ -336,10 +344,12 @@
 <script src="rhythmus.js"></script>
 <script src="klang.js"></script>
 <script src="import.js"></script>
+<script src="notenzeile.js"></script>
 <script src="render.js"></script>
 <script src="print.js"></script>
 <script src="script.js"></script>
 <script src="analyse.js"></script>
+<script src="melodie.js"></script>
 <script src="animation.js"></script>
 <script src="musik.js"></script>
 </body>

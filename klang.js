@@ -104,8 +104,9 @@ window.PG = window.PG || {};
     keyboard:         { oktave: 0, teile: [[1, 0.2, 2.4], [2, 0.09, 1.7], [3, 0.04, 1.1], [4, 0.025, 0.8], [6, 0.01, 0.4]], tock: [1500, 0.03] }
   };
 
+  // ton: Tonname oder, in der Melodie-Zeile, die MIDI-Nummer der wirklichen Tonhöhe
   function stab(k, ziel, wann, art, ton) {
-    const freq = 261.63 * Math.pow(2, PG.NOTENREIHE.indexOf(ton) / 12 + art.oktave);
+    const freq = typeof ton === "number" ? 440 * Math.pow(2, (ton - 69) / 12) : 261.63 * Math.pow(2, PG.NOTENREIHE.indexOf(ton) / 12 + art.oktave);
     art.teile.forEach(function (t) { schwingung(k, ziel, wann, freq * t[0], t[1], t[2]); });
     rauschen(k, ziel, wann, "lowpass", art.tock[0], 0.7, art.tock[1], 0.05);
   }
@@ -225,7 +226,7 @@ window.PG = window.PG || {};
       // Im Hintergrund ruft der Browser nur einmal pro Sekunde auf, dann weiter vorausplanen.
       const bis = Math.max(bisher, (k.ctx.currentTime - start + (document.hidden ? 1.6 : 0.4)) / schlag);
       const stueck = holeStueck();
-      stueck.noten.forEach(function (n) {
+      stueck.noten.concat(stueck.melodiezeile).forEach(function (n) {
         if (n.schlag >= bisher && n.schlag < bis) PG.Klang.spielen(ziel, n, Math.max(k.ctx.currentTime, start + n.schlag * schlag), schlag);
       });
       bisher = bis;

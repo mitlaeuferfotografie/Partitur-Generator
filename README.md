@@ -73,6 +73,11 @@ mit Stimmen, Abschnitten und Einstellungen.
   automatisch (Musikdatei) oder durch Tippen auf die „1“ jedes Taktes. Export als Video (nicht bei YouTube)
 - **Abspielen:** spielt die Partitur mit einem eigenen Klang je Instrument, die Melodie etwas
   lauter. Eine Markierung läuft in der Partitur mit. Die Klänge werden im Browser berechnet, es gibt keine Aufnahmen
+- **Melodie-Zeile:** schmale Notenzeile über der Partitur, nur für die Lehrkraft. Auf der
+  Tafel fehlt sie immer, im Druck nur auf Wunsch. Sie entsteht aus einer Aufnahme (lokal wird
+  der Gesang abgetrennt, sonst genügt eine Datei „nur Gesang“) oder von Hand: unter „Mehr“
+  anlegen und beim Bearbeiten in die Notenlinien tippen. Ein Tipp auf „Melodie“ schaltet den
+  Ton ab, blendet sie aus oder schreibt sie vereinfacht als Stimme in die Partitur
 - **Hörprobe:** In der Animation spielt die App die Melodie, die Begleitung oder alle Töne
   zum Original mit, mit Regler für die Lautstärke
 - Speichern/Öffnen als `.partitur.json`, Autosave im Browser
@@ -85,7 +90,7 @@ genügt ein Klick auf „Laden“.
 ## Lokal starten
 
 Doppelklick auf `Partitur-Generator starten.cmd`, oder `node serve.js` und dann
-`http://localhost:5179` öffnen. Bis auf YouTube und Texterkennung funktioniert
+`http://localhost:5179` öffnen. Bis auf YouTube, Texterkennung und Gesangstrennung funktioniert
 auch ein Doppelklick auf `index.html`.
 
 ### Texterkennung einrichten
@@ -99,6 +104,17 @@ wird nicht ins Repo aufgenommen. Die Aufnahme bleibt auf dem Computer.
 Gemessen an fünf Liedern: je nach Lied 71 bis 95 % der Wörter richtig. Die Wörter
 sitzen (an zwei Liedern gemessen) zu rund 90 % höchstens einen Schlag daneben. Dauer: etwa so
 lange wie das Lied.
+
+### Melodieerkennung einrichten
+
+Auch nur mit dem lokalen Server. Nötig sind Python mit `numpy` und `onnxruntime` und das
+Modell `UVR-MDX-NET-Inst_HQ_3.onnx` (67 MB, aus Ultimate Vocal Remover) von
+<https://github.com/TRvlvr/model_repo/releases> in `modelle/` oder im Ordner `uvr_models`
+des Benutzers. Die Aufnahme bleibt auf dem Computer, und die abgetrennte Stimme wird nicht
+gespeichert. Dauer: ein- bis zweimal so lange wie das Lied (gemessen: 61 s für 40 s).
+
+Erkannt werden ein Ton zur Zeit und ganze oder halbe Schläge. Gesprochenes, Chorsatz und
+Verzierungen gehen schief. Abschnitte, die mehrmals vorkommen, werden gemittelt.
 
 ## Dateien
 
@@ -114,9 +130,12 @@ script.js                  Oberfläche, Kästchen-Eingabe, Tafel
 analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“ und „Mithören“
 rhythmus.js                Rhythmusvorschläge für Schlaginstrumente
+melodie.js                 Gesungene Tonhöhe verfolgen und in Noten umsetzen
+notenzeile.js              Melodie-Zeile als Notenbild (SVG)
 klang.js                   Instrumentenklänge und Abspielen der Partitur
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
-serve.js                   Lokaler Server mit Texterkennung
+serve.js                   Lokaler Server mit Texterkennung und Gesangstrennung
+trennen.py                 Trennt den Gesang vom Lied (aufgerufen von serve.js)
 data/instrumente.js        Instrumentenkatalog
 data/boomwhacker-farben.js Farbkonstanten
 data/beispiel-lied.js      Beispiel „Alle meine Entchen“ (gemeinfrei)

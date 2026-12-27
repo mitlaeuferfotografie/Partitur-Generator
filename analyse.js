@@ -15,11 +15,13 @@ window.PG = window.PG || {};
   // ==========================================================================
 
   // Betragsspektren zweier Fenster auf einmal (eines im Real-, eines im Imaginärteil).
-  function spektrum(n) {
+  // breite: Länge des Tonausschnitts, falls kürzer als n (feinere Zeit bei gleicher Auflösung)
+  function spektrum(n, breite) {
+    const b0 = breite || n, rand = (n - b0) / 2;
     const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2), fenster = new Float64Array(n), umkehr = new Uint32Array(n);
     for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = -Math.sin(2 * Math.PI * i / n); }
     for (let i = 0; i < n; i++) {
-      fenster[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+      fenster[i] = i < rand || i >= n - rand ? 0 : 0.5 - 0.5 * Math.cos(2 * Math.PI * (i - rand) / b0);
       umkehr[i] = (umkehr[i >> 1] >> 1) | (i & 1 ? n >> 1 : 0);
     }
     const re = new Float64Array(n), im = new Float64Array(n);
@@ -705,5 +707,5 @@ window.PG = window.PG || {};
     return n.join(" ");
   }
 
-  PG.Analyse = { RATE: RATE, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
+  PG.Analyse = { RATE: RATE, spektrum: spektrum, pause: pause, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
 })();

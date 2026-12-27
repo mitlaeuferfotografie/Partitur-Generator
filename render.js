@@ -129,12 +129,13 @@ window.PG = window.PG || {};
   function zeichneSystem(lied, system, stimmen, opt, istErstes, istLetztes) {
     const stuecke = baueStuecke(system);
     const textzeilen = Math.max.apply(null, stuecke.map(function (x) { return x.gruppe.texte.length; }));
-    const ersteStimme = 2 + textzeilen;
+    const mitNoten = opt.noten ? 1 : 0; // Melodie-Zeile zwischen Marken und Text
+    const ersteStimme = 2 + mitNoten + textzeilen;
     const nummernZeile = ersteStimme + stimmen.length;
     const e = el("section", "system");
     e.style.gridTemplateColumns = "var(--klammer) var(--instrument) repeat(" + system.spalten + ", minmax(0, 1fr))";
     const markenHoehe = system.takte.some(function (t) { return t.erster; }) ? "var(--marken)" : ".4cqw";
-    e.style.gridTemplateRows = [markenHoehe].concat(
+    e.style.gridTemplateRows = [markenHoehe].concat(mitNoten ? [opt.noten.hoehe / 10 + "cqw"] : [],
       Array(textzeilen).fill("var(--text)"), stimmen.map(function (s) { return "calc(var(--stimme) * " + zeilenhoehe(lied, s) + ")"; }), "var(--nummern)").join(" ");
 
     e.appendChild(setze(el("div", "klammer"), 1, 1, ersteStimme, stimmen.length));
@@ -152,7 +153,17 @@ window.PG = window.PG || {};
     const letzteSpalte = ERSTE_SPALTE + system.schlaege - 1;
     e.appendChild(setze(el("div", "taktstrich am-ende" + (istLetztes ? " schluss" : "")), letzteSpalte, 1, ersteStimme, stimmen.length));
 
-    zeichneText(e, system, stuecke, textzeilen);
+    if (mitNoten) {
+      const kopf = el("button", "notenname");
+      kopf.type = "button";
+      kopf.title = "Melodie: hören, ausblenden oder als Stimme übernehmen";
+      kopf.append(el("span", null, "Melodie"), PG.Notenzeile.kopf(opt.noten));
+      e.appendChild(setze(kopf, 1, 2, 2));
+      e.appendChild(setze(el("div", "notengrund"), 1, 2 + system.spalten, 2));
+      const noten = PG.Notenzeile.zeile(system, stuecke, opt.noten, M.viertelProTakt(lied.taktart));
+      e.appendChild(setze(noten, ERSTE_SPALTE, system.spalten, 2));
+    }
+    zeichneText(e, system, stuecke, textzeilen, 2 + mitNoten);
 
     stimmen.forEach(function (stimme, nr) {
       const zeile = ersteStimme + nr;
@@ -268,13 +279,13 @@ window.PG = window.PG || {};
     });
   }
 
-  function zeichneText(e, system, stuecke, textzeilen) {
+  function zeichneText(e, system, stuecke, textzeilen, ersteZeile) {
     for (let r = 0; r < textzeilen; r++) {
-      const zeile = setze(el("div", "textzeile" + (r === 0 ? " oben" : "")), ERSTE_SPALTE, system.spalten, 2 + r);
+      const zeile = setze(el("div", "textzeile" + (r === 0 ? " oben" : "")), ERSTE_SPALTE, system.spalten, ersteZeile + r);
       zeile.dataset.spalten = system.spalten;
       if (textzeilen > 1) {
         const text = stuecke[0].gruppe.baustein.texte[stuecke[0].gruppe.texte[r]];
-        if (text) e.appendChild(setze(el("div", "textname", text.label), 2, 1, 2 + r));
+        if (text) e.appendChild(setze(el("div", "textname", text.label), 2, 1, ersteZeile + r));
       }
       stuecke.forEach(function (st) {
         const textIndex = st.gruppe.texte[r];
@@ -313,10 +324,11 @@ window.PG = window.PG || {};
     });
   }
 
-  // opt: { ansicht, interaktiv, stimmenFilter, blass, nurBausteine, grau }
+  // opt: { ansicht, interaktiv, stimmenFilter, blass, nurBausteine, grau, melodie: Melodie-Zeile zeigen }
   function renderPartitur(lied, container, opt) {
     opt = Object.assign({ tonart: PG.Harmonie.tonartVon(lied) }, opt);
     const ansicht = opt.ansicht || lied.ansicht;
+    opt.noten = opt.melodie && PG.Notenzeile.sichtbar(lied) ? PG.Notenzeile.rahmen(lied, opt.tonart) : null;
     const stimmen = lied.stimmen.filter(function (s) {
       return opt.stimmenFilter && opt.stimmenFilter.includes(s.id) || !s.aus && (!opt.stimmenFilter || opt.blass);
     });
@@ -368,6 +380,7 @@ window.PG = window.PG || {};
       takt = s.takte.find(function (t) { return t.gruppe.stellen.includes(stelle) && i >= t.start && i < t.ende; });
       return takt;
     });
+    container.querySelectorAll(".note.klingt").forEach(function (n) { n.classList.remove("klingt"); });
     if (!system) {
       marke.remove();
       markiert = null;
@@ -376,6 +389,9 @@ window.PG = window.PG || {};
     const zeilen = getComputedStyle(system.element).gridTemplateRows.split(" ").length;
     setze(marke, ERSTE_SPALTE + takt.spalte + i - takt.start, 1, 2, zeilen - 2);
     if (marke.parentElement !== system.element) system.element.appendChild(marke);
+    system.element.querySelectorAll('.note[data-baustein="' + CSS.escape(takt.gruppe.baustein.id) + '"]').forEach(function (n) {
+      if (rest >= n.dataset.von && rest < n.dataset.bis) n.classList.add("klingt");
+    });
     if (markiert === system) return;
     markiert = system;
     const r = system.element.getBoundingClientRect();

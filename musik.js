@@ -87,7 +87,7 @@ window.PG = window.PG || {};
     // Der Datenstrom wird direkt gelesen: Anders als über einen AudioContext geht so auch dann
     // nichts verloren, wenn der Computer gerade viel zu tun hat.
     const leser = new MediaStreamTrackProcessor({ track: strom.getAudioTracks()[0], maxBufferSize: 500 }).readable.getReader();
-    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], laenge: 0, still: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0 };
+    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], seiten: [], laenge: 0, still: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0 };
     lesen(m);
     m.wache = setInterval(function () { // falls bei Stille gar keine Daten mehr kommen
       if (m.laenge && performance.now() - m.zuletzt > STILLE * 1000) mithoerenBeenden();
@@ -104,9 +104,11 @@ window.PG = window.PG || {};
       const teil = await m.leser.read();
       if (teil.done) return;
       const daten = teil.value, n = daten.numberOfFrames, mono = new Float32Array(n), kanal = new Float32Array(n);
+      const seite = kannTrennen ? new Int16Array(n) : null; // Unterschied links/rechts, den braucht die Gesangstrennung
       for (let k = 0; k < daten.numberOfChannels; k++) {
         daten.copyTo(kanal, { planeIndex: k, format: "f32-planar" });
         for (let i = 0; i < n; i++) mono[i] += kanal[i] / daten.numberOfChannels;
+        if (seite && daten.numberOfChannels === 2) for (let i = 0; i < n; i++) seite[i] += (k ? -0.5 : 0.5) * kanal[i] * 32767;
       }
       m.rate = daten.sampleRate;
       const luecke = m.ende === null ? 0 : (daten.timestamp - m.ende) / 1e6; // Sekunden ohne Daten
@@ -115,18 +117,19 @@ window.PG = window.PG || {};
       if (mithoeren !== m) return;
       if (luecke > 0.005 && m.laenge) hinhoeren(m, new Float32Array(Math.round(Math.min(luecke, STILLE) * m.rate)));
       if (mithoeren !== m) return;
-      hinhoeren(m, mono);
+      hinhoeren(m, mono, seite);
     }
   }
 
   function minuten(sekunden) { return Math.floor(sekunden / 60) + ":" + String(Math.floor(sekunden % 60)).padStart(2, "0"); }
 
-  function hinhoeren(m, stueck) {
+  function hinhoeren(m, stueck, seite) {
     let spitze = 0;
     for (let i = 0; i < stueck.length; i++) spitze = Math.max(spitze, Math.abs(stueck[i]));
     if (!m.laenge && spitze < LEISE) return; // Das Lied hat noch nicht begonnen.
     m.zuletzt = performance.now();
     m.stuecke.push(stueck);
+    m.seiten.push(seite);
     m.laenge += stueck.length;
     m.still = spitze < LEISE ? m.still + stueck.length : 0;
     const sekunden = Math.floor(m.laenge / m.rate), zeit = minuten(sekunden);
@@ -168,27 +171,43 @@ window.PG = window.PG || {};
     if (!m.laenge) { status("Aus diesem Tab kam kein Ton. Prüfe, ob „Tab-Audio“ eingeschaltet und das Video nicht stumm ist."); return; }
     const roh = new Float32Array(m.laenge);
     let n = 0, spitze = 0;
-    m.stuecke.forEach(function (s) { roh.set(s, n); n += s.length; });
+    const seite = kannTrennen ? new Int16Array(m.laenge) : null;
+    m.stuecke.forEach(function (s, i) {
+      roh.set(s, n);
+      if (seite && m.seiten[i]) seite.set(m.seiten[i], n);
+      n += s.length;
+    });
     // Sekunde 0 ist der erste hörbare Ton, damit das Video später zur Animation passt.
     const anfang = roh.findIndex(function (x) { return Math.abs(x) >= LEISE; });
-    const lied = roh.subarray(anfang, roh.length - Math.max(0, m.still - m.rate));
+    const schluss = roh.length - Math.max(0, m.still - m.rate), lied = roh.subarray(anfang, schluss);
     if (lied.length < 10 * m.rate) { status("Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
     for (let i = 0; i < lied.length; i++) spitze = Math.max(spitze, Math.abs(lied[i]));
     for (let i = 0; i < lied.length; i++) lied[i] *= 0.9 / spitze; // leise abgespielte Videos ausgleichen
-    erkennen(function () { return umrechnen(lied, m.rate); }).then(function () {
+    const stereo = seite && function () {
+      const links = new Float32Array(lied.length), rechts = new Float32Array(lied.length);
+      for (let i = 0; i < lied.length; i++) {
+        const s = seite[anfang + i] / 32767 * 0.9 / spitze;
+        links[i] = lied[i] + s;
+        rechts[i] = lied[i] - s;
+      }
+      return umrechnen([links, rechts], m.rate, 44100);
+    };
+    erkennen(async function () { return (await umrechnen([lied], m.rate, A.RATE))[0]; }).then(function () {
+      if (ergebnis) stereoHolen = stereo;
       if (ergebnis && document.hidden) document.title = "✓ Fertig gehört";
     });
   }
 
-  // Bringt die Aufnahme auf die Rechenrate.
-  async function umrechnen(x, rate) {
-    const rechner = new OfflineAudioContext(1, Math.ceil(x.length * A.RATE / rate), A.RATE);
-    const puffer = rechner.createBuffer(1, x.length, rate), quelle = rechner.createBufferSource();
-    puffer.copyToChannel(x, 0);
+  // Bringt die Aufnahme (ein oder zwei Kanäle) auf eine andere Abtastrate.
+  async function umrechnen(kanaele, rate, ziel) {
+    const laenge = kanaele[0].length, rechner = new OfflineAudioContext(kanaele.length, Math.ceil(laenge * ziel / rate), ziel);
+    const puffer = rechner.createBuffer(kanaele.length, laenge, rate), quelle = rechner.createBufferSource();
+    kanaele.forEach(function (x, k) { puffer.copyToChannel(x, k); });
     quelle.buffer = puffer;
     quelle.connect(rechner.destination);
     quelle.start();
-    return (await rechner.startRendering()).getChannelData(0);
+    const fertig = await rechner.startRendering();
+    return kanaele.map(function (x, k) { return fertig.getChannelData(k); });
   }
 
   function alsWav(x) {
@@ -230,6 +249,76 @@ window.PG = window.PG || {};
     teile.forEach(function (t) { t.typ = typen[t.art]; });
   }
 
+  // --- Melodie aus der Gesangsstimme ------------------------------------------------
+
+  let kannTrennen = false; // der lokale Server kann den Gesang vom Lied trennen
+  let stereoHolen = null; // liefert die Aufnahme als [links, rechts] mit 44100 Hz
+  let gesang = null; // Verlauf der gesungenen Tonhöhe (melodie.js)
+
+  async function trennerSuchen() {
+    try { kannTrennen = location.protocol !== "file:" && (await (await fetch("/api/gesang")).json()).bereit === true; } catch (e) { kannTrennen = false; }
+    $("musik-melodie-feld").hidden = !kannTrennen;
+  }
+
+  async function dateiStereo(quelle) {
+    const puffer = await new OfflineAudioContext(2, 1, 44100).decodeAudioData(await quelle.arrayBuffer());
+    return [puffer.getChannelData(0), puffer.getChannelData(puffer.numberOfChannels > 1 ? 1 : 0)];
+  }
+
+  async function gesangTrennen() {
+    const nummer = lauf, kanaele = await (datei ? dateiStereo(datei) : stereoHolen());
+    const roh = new Int16Array(kanaele[0].length * 2), laenge = kanaele[0].length >> 1;
+    for (let i = 0; i < kanaele[0].length; i++) for (let k = 0; k < 2; k++) roh[2 * i + k] = Math.max(-1, Math.min(1, kanaele[k][i])) * 32767;
+    const melden = function (anteil) {
+      $("musik-balken").value = anteil;
+      status("Ich trenne die Stimme vom Lied … " + Math.round(anteil * 100) + " %. Das dauert ein- bis zweimal so lange wie das Lied.");
+    };
+    melden(0);
+    const antwort = await fetch("/api/gesang", { method: "POST", body: roh, signal: abbruch.signal });
+    if (!antwort.ok) throw new Error((await antwort.json()).fehler);
+    const leser = antwort.body.getReader(), bytes = new Uint8Array(laenge * 2 + 2);
+    let n = 0;
+    for (;;) {
+      const teil = await leser.read();
+      if (teil.done) break;
+      bytes.set(teil.value.subarray(0, bytes.length - n), n);
+      n += teil.value.length;
+      if (nummer === lauf) melden(Math.min(1, n / 2 / laenge));
+    }
+    return Float32Array.from(new Int16Array(bytes.buffer), function (x) { return x / 32768; });
+  }
+
+  // Läuft nach „Weiter“. Ergebnis: false, wenn der Dialog mit einer Meldung offen bleiben soll.
+  async function melodieErkennen() {
+    const eigene = $("musik-gesang").files[0];
+    if (!eigene && !(kannTrennen && $("musik-melodie").checked)) return true;
+    const nummer = lauf;
+    beschaeftigt(true);
+    try {
+      if (eigene) status("Ich höre auf die Melodie …");
+      const stimme = eigene ? await A.dekodieren(eigene) : await gesangTrennen();
+      if (nummer !== lauf) return false;
+      if (Math.abs(stimme.length / A.RATE - klangbild.dauer) > 4) throw new Error("Die Gesangsdatei ist nicht so lang wie das Lied. Gehört sie dazu?");
+      gesang = await PG.Melodie.verlauf(stimme, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
+      return nummer === lauf;
+    } catch (fehler) {
+      if (nummer !== lauf) return false;
+      beschaeftigt(false);
+      $("musik-melodie").checked = false;
+      $("musik-gesang").value = "";
+      status((fehler.message || "Die Melodieerkennung ist fehlgeschlagen.") + " „Weiter“ geht es ohne Melodie.");
+      return false;
+    }
+  }
+
+  function beschaeftigt(an) {
+    if (an) spielen(false);
+    $("musik-ok").disabled = an;
+    $("musik-ergebnis").hidden = an;
+    $("musik-balken").hidden = !an;
+    $("musik-balken").value = 0;
+  }
+
   // --- Liedtext heraushören (nur mit dem lokalen Server) ---------------------------
 
   const LAENGE = 29, SCHRITT = 25; // Sekunden: Stücke überlappen sich, damit kein Wort zerschnitten wird
@@ -259,11 +348,7 @@ window.PG = window.PG || {};
     const funde = [];
     let naechstes = 0, fertig = 0;
     const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten. Das dauert etwa so lange wie das Lied."); };
-    spielen(false);
-    $("musik-ok").disabled = true;
-    $("musik-ergebnis").hidden = true;
-    $("musik-balken").hidden = false;
-    $("musik-balken").value = 0;
+    beschaeftigt(true);
     melden();
     async function arbeiter() {
       while (naechstes < stuecke.length && nummer === lauf) {
@@ -280,7 +365,6 @@ window.PG = window.PG || {};
         if (nummer === lauf) { $("musik-balken").value = fertig / stuecke.length; melden(); }
       }
     }
-    abbruch = new AbortController();
     try {
       await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
       if (nummer !== lauf) return;
@@ -294,9 +378,7 @@ window.PG = window.PG || {};
       status((fehler.message || "Die Texterkennung ist fehlgeschlagen.") + " „Weiter“ geht es ohne Text.");
     }
     $("musik-text").checked = false;
-    $("musik-ok").disabled = false;
-    $("musik-ergebnis").hidden = false;
-    $("musik-balken").hidden = true;
+    beschaeftigt(false);
   }
   let abbruch = null;
 
@@ -519,6 +601,8 @@ window.PG = window.PG || {};
     woerter = null;
     klangbild = null;
     ergebnis = null;
+    stereoHolen = null;
+    gesang = null;
   }
 
   function oeffnen(mit) {
@@ -526,13 +610,16 @@ window.PG = window.PG || {};
     $("musik-titel").textContent = mit ? "Mithören" : "Aus Musikdatei";
     $("musik-datei").hidden = mit;
     $("musik-mithoeren").hidden = !mit;
-    $("musik-datei").value = $("musik-link").value = "";
+    $("musik-datei").value = $("musik-link").value = $("musik-gesang").value = "";
+    $("musik-stimme").open = false;
+    $("musik-stimme").hidden = mit;
     $("musik-ergebnis").hidden = true;
     $("musik-balken").hidden = true;
     $("musik-ok").disabled = true;
     status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
     textServerSuchen();
+    trennerSuchen();
   }
 
   ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", function () { oeffnen(false); }); });
@@ -567,10 +654,14 @@ window.PG = window.PG || {};
   $("musik-akkorde").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); this.blur(); }
   });
-  $("musik-ok").addEventListener("click", function (e) {
-    if ($("musik-text-feld").hidden || !$("musik-text").checked) return;
+  $("musik-ok").addEventListener("click", async function (e) {
+    const text = !$("musik-text-feld").hidden && $("musik-text").checked;
+    if (!text && !$("musik-gesang").files[0] && !(kannTrennen && $("musik-melodie").checked)) return;
     e.preventDefault();
-    textErkennen();
+    abbruch = new AbortController();
+    if (!gesang && !await melodieErkennen()) return;
+    if (text) textErkennen();
+    else dialog.close("ok");
   });
   $("musik-teilen").addEventListener("click", teilen);
   $("musik-verbinden").addEventListener("click", verbinden);
@@ -583,6 +674,7 @@ window.PG = window.PG || {};
       const gesetzt = woerterMitSchlag();
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: !datei ? "" : datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
+        gesang: gesang, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
         datei: datei, zeiten: zeiten, youtube: datei ? null : PG.Animation.youtubeId($("musik-link").value),
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });

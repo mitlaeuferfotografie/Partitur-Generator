@@ -93,6 +93,8 @@ window.PG = window.PG || {};
       return nurStimme && nurStimme !== OHNE_MELODIE ? s.id === nurStimme : !s.aus && !(nurStimme && s === melodie);
     });
     const noten = [], silben = [], abschnitte = [], takte = [];
+    const melodiezeile = []; // nur zu hören, im Bild kommt sie nicht vor
+    const zeileKlingt = !nurStimme && !lied.melodieAus && !lied.melodieStumm;
     const benutzteToene = new Set();
     const tonart = PG.Harmonie.tonartVon(lied);
     // Eine Bahn je Ton bekommen die Boomwhackers, ohne sie die erste Tonstimme. Alle anderen
@@ -134,6 +136,9 @@ window.PG = window.PG || {};
           });
         });
       });
+      if (zeileKlingt) (b.melodie || []).forEach(function (n) {
+        melodiezeile.push({ schlag: schlag + n.start, dauer: n.dauer, stopp: true, instrument: "keyboard", melodie: true, toene: [n.ton] });
+      });
       const text = b.texte[e.textIndex];
       if (text) {
         text.silben.slice().sort(function (x, y) { return x.position - y.position; }).forEach(function (s, i) {
@@ -161,7 +166,7 @@ window.PG = window.PG || {};
     });
     return {
       titel: lied.titel, vpt: vpt, laenge: schlag, auftakt: lied.auftaktBaustein ? lied.auftaktBaustein.laengeViertel : 0,
-      noten: noten, silben: silben, zeilen: zeilen, abschnitte: abschnitte, takte: takte, bahnen: bahnen
+      noten: noten, melodiezeile: melodiezeile, silben: silben, zeilen: zeilen, abschnitte: abschnitte, takte: takte, bahnen: bahnen
     };
   }
 
@@ -562,8 +567,9 @@ window.PG = window.PG || {};
   function klangwahlAnpassen() {
     const wahl = $("anim-klang"), melodie = PG.Harmonie.melodieVon(lied);
     const an = lied.stimmen.filter(function (s) { return !s.aus && M.hatToene(s); });
+    const zeile = baueStueck(lied, "").melodiezeile.length > 0;
     Array.from(wahl.options).forEach(function (o) {
-      o.disabled = o.value === "melodie" ? !an.includes(melodie) : o.value === "begleitung" ? !an.includes(melodie) || an.length < 2 : false;
+      o.disabled = o.value === "melodie" ? !zeile && !an.includes(melodie) : o.value === "begleitung" ? !zeile && (!an.includes(melodie) || an.length < 2) : false;
     });
     if (wahl.selectedOptions[0].disabled) wahl.value = "toene";
   }
@@ -759,7 +765,7 @@ window.PG = window.PG || {};
       if ((art === "klick" || art === "alles") && s >= -stueck.vpt && t >= von && t < bis) klick(wann(t), (((s - stueck.auftakt) % stueck.vpt) + stueck.vpt) % stueck.vpt === 0);
     }
     if (["melodie", "begleitung", "toene", "alles"].includes(art)) {
-      stueck.noten.forEach(function (n) {
+      stueck.noten.concat(stueck.melodiezeile).forEach(function (n) {
         if ((art === "melodie" && !n.melodie) || (art === "begleitung" && n.melodie)) return;
         const t = plan.zeit(n.schlag);
         if (t >= von && t < bis) PG.Klang.spielen(klang, n, wann(t), (plan.zeit(n.schlag + 1) - t) / faktor);

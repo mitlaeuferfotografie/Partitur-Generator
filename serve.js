@@ -1,14 +1,16 @@
-// Lokaler Server: liefert die App aus und erkennt auf Wunsch gesungenen Text.
-// Die Texterkennung (Whisper in ffmpeg) läuft auf diesem Computer; nichts wird
-// hochgeladen und nichts zwischengespeichert.
+// Lokaler Server: liefert die App aus, erkennt auf Wunsch gesungenen Text (Whisper in
+// ffmpeg) und trennt den Gesang vom Lied (trennen.py). Beides läuft auf diesem Computer;
+// nichts wird hochgeladen und nichts zwischengespeichert.
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 
 const PORT = 5179;
 const ROOT = __dirname;
 const MODELL = 'ggml-small-q5_1.bin'; // liegt im Ordner modelle/
+const TRENNER = 'UVR-MDX-NET-Inst_HQ_3.onnx'; // liegt in modelle/ oder im Ordner uvr_models des Benutzers
 const HOECHSTENS = 3 * 1024 * 1024; // 30 s Ton mit 16 kHz sind knapp 1 MB
 
 const MIME = {
@@ -27,6 +29,37 @@ function textBereit() {
     kannWhisper = !r.error && /\bwhisper\b/.test(r.stdout);
   }
   return kannWhisper && fs.existsSync(path.join(ROOT, 'modelle', MODELL));
+}
+
+function trennerOrt() {
+  return [path.join(ROOT, 'modelle', TRENNER), path.join(os.homedir(), 'uvr_models', TRENNER)].find((ort) => fs.existsSync(ort));
+}
+let kannTrennen = null;
+function trennerBereit() {
+  if (!trennerOrt()) return false;
+  if (kannTrennen === null) kannTrennen = spawnSync('python', ['-c', 'import numpy, onnxruntime'], { windowsHide: true }).status === 0;
+  return kannTrennen;
+}
+
+// Erwartet Rohton (16 Bit, stereo, 44,1 kHz) und schickt laufend den Gesang zurück
+// (16 Bit, mono, 22,05 kHz). Die Aufnahme bleibt im Arbeitsspeicher.
+function trenneGesang(req, res) {
+  const p = spawn('python', [path.join(ROOT, 'trennen.py'), trennerOrt()], { windowsHide: true });
+  let fehler = '';
+  p.stderr.setEncoding('utf8').on('data', (t) => { fehler += t; });
+  p.on('error', () => { if (!res.headersSent) antworte(res, 500, { fehler: 'Python wurde nicht gefunden.' }); });
+  p.stdout.on('data', (t) => {
+    if (!res.headersSent) res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.write(t);
+  });
+  p.on('close', (code) => {
+    if (code) console.error(fehler);
+    if (res.headersSent) return code ? res.destroy() : res.end();
+    return antworte(res, 500, { fehler: 'Der Gesang ließ sich nicht abtrennen.' });
+  });
+  res.on('close', () => p.kill()); // Fenster geschlossen: nicht weiterrechnen
+  p.stdin.on('error', () => {});
+  req.pipe(p.stdin);
 }
 
 // Nur Seiten dieses Servers dürfen die Erkennung starten, keine fremde Website.
@@ -91,6 +124,12 @@ const server = http.createServer((req, res) => {
     return antworte(res, 200, { bereit: textBereit() });
   }
 
+  if (pfad === '/api/gesang') {
+    if (!vonHier(req)) return antworte(res, 403, { fehler: 'Nicht erlaubt.' });
+    if (req.method === 'POST' && trennerBereit()) return trenneGesang(req, res);
+    return antworte(res, 200, { bereit: trennerBereit() });
+  }
+
   const voll = path.join(ROOT, pfad === '/' ? 'index.html' : pfad);
   if (!voll.startsWith(ROOT + path.sep)) {
     res.writeHead(403);
@@ -116,5 +155,6 @@ server.on('error', (e) => {
 // Nur von diesem Computer aus erreichbar, nicht aus dem Schulnetz.
 server.listen(PORT, 'localhost', () => {
   console.log(`Partitur-Generator: http://localhost:${PORT}`);
+  console.log(trennerBereit() ? 'Melodieerkennung ist bereit.' : 'Ohne Melodieerkennung (siehe README).');
   console.log(textBereit() ? 'Texterkennung ist bereit.' : 'Ohne Texterkennung (siehe README).');
 });

@@ -36,8 +36,9 @@
     $("werkzeuge").hidden = leer || !bearbeiten;
     $("editor").hidden = !bearbeiten || (spalteZu && !leer);
     partitur.parentElement.hidden = leer;
-    ["btn-speichern", "btn-drucken", "btn-abspielen", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
-    if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: bearbeiten });
+    ["btn-speichern", "btn-drucken", "btn-abspielen", "btn-animation", "btn-tafel", "btn-melodiezeile"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
+    if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: bearbeiten, melodie: true });
+    $("btn-melodiezeile").textContent = PG.Notenzeile.sichtbar(lied) ? "Melodie-Zeile ausblenden" : hatMelodie() ? "Melodie-Zeile zeigen" : "Melodie-Zeile anlegen";
     const mitToenen = lied.stimmen.some(M.hatToene);
     $("toene").hidden = $("btn-halbtoene").hidden = !mitToenen;
     $("btn-akkorde").disabled = !mitToenen && lied.stimmen.length >= PG.MAX_STIMMEN;
@@ -673,7 +674,124 @@
     kasten.scrollIntoView({ block: "nearest" });
   });
   window.addEventListener("pointerdown", function (e) {
-    if (!e.target.closest("#muster")) $("muster").hidden = true;
+    if (e.target.closest("#muster")) return;
+    $("muster").hidden = true;
+    partitur.querySelectorAll(".note.gewaehlt").forEach(function (n) { n.classList.remove("gewaehlt"); });
+  });
+
+  // --- Melodie-Zeile ----------------------------------------------------------------------------
+
+  function hatMelodie() { return lied.bausteine.some(function (b) { return b.melodie; }); }
+
+  // Kleines Fenster an einem Element; aktionen: [[Aufschrift, Titel, Aktion, gesperrt]]
+  function kaestchen(ort, titel, aktionen) {
+    const kasten = $("muster"), reihe = el("div", "knopfreihe"), r = ort.getBoundingClientRect();
+    aktionen.forEach(function (a) { reihe.appendChild(knopf(a[0], a[1], a[2], a[3])); });
+    kasten.replaceChildren(el("p", null, titel), reihe);
+    kasten.hidden = false;
+    kasten.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - kasten.offsetWidth - 8)) + window.scrollX + "px";
+    kasten.style.top = r.bottom + window.scrollY + 6 + "px";
+    kasten.scrollIntoView({ block: "nearest" });
+    return reihe;
+  }
+
+  $("btn-melodiezeile").addEventListener("click", function () {
+    if (PG.Notenzeile.sichtbar(lied)) lied.melodieAus = true;
+    else {
+      delete lied.melodieAus;
+      if (!hatMelodie()) {
+        lied.bausteine.forEach(function (b) { b.melodie = []; });
+        modus(true);
+        fertig();
+        melden("Tippe in die Notenlinien, um Töne zu setzen. Ein Tipp auf eine Note ändert sie.");
+        return;
+      }
+    }
+    fertig();
+  });
+
+  function melodieMenue(ort) {
+    const zu = function (aktion) { return function () { $("muster").hidden = true; aktion(); }; };
+    const leer = !lied.bausteine.some(function (b) { return b.melodie && b.melodie.length; });
+    kaestchen(ort, "Melodie-Zeile (nur für dich, nicht auf der Tafel)", [
+      [lied.melodieStumm ? "Beim Abspielen mithören" : "Beim Abspielen stumm", "Ton der Melodie-Zeile", zu(function () {
+        if (lied.melodieStumm) delete lied.melodieStumm; else lied.melodieStumm = true;
+        fertig();
+      })],
+      ["Als Stimme übernehmen", "Schreibt die Melodie vereinfacht als Stimme in die Partitur", zu(function () {
+        PG.Melodie.alsStimme(lied);
+        lied.melodieStumm = true; // sonst klänge sie doppelt
+        fertig();
+        melden("Die Melodie steht jetzt auch als Stimme in der Partitur, auf ganze Schläge vereinfacht.", true);
+      }), leer || lied.stimmen.length >= PG.MAX_STIMMEN],
+      ["Ausblenden", "Zurückholen: „Mehr“, „Melodie-Zeile zeigen“", zu(function () { lied.melodieAus = true; fertig(); })],
+      ["Löschen", "Alle Noten der Melodie-Zeile entfernen", zu(function () {
+        lied.bausteine.concat(lied.auftaktBaustein || []).forEach(function (b) { delete b.melodie; });
+        fertig();
+        melden("Melodie-Zeile gelöscht.", true);
+      })]
+    ]);
+  }
+
+  let gewaehlteNote = null; // { b, start }
+
+  function noteHoeren(n) {
+    if (hoerbar) PG.Klang.spielen(PG.Klang.werk(), { instrument: "keyboard", toene: [n.ton], dauer: 1, stopp: true, melodie: true }, PG.Klang.werk().ctx.currentTime, 0.5);
+  }
+
+  function noteAendern(art) {
+    const b = M.bausteinVon(lied, gewaehlteNote.b), nr = b.melodie.findIndex(function (n) { return n.start === gewaehlteNote.start; }), n = b.melodie[nr];
+    if (!n) return;
+    const danach = b.melodie[nr + 1], platz = (danach ? danach.start : b.laengeViertel) - n.start;
+    if (art === "weg") b.melodie.splice(nr, 1);
+    if (art === "hoeher") n.ton = Math.min(M.TON_HOCH, n.ton + 1);
+    if (art === "tiefer") n.ton = Math.max(M.TON_TIEF, n.ton - 1);
+    if (art === "laenger") n.dauer = Math.min(platz, n.dauer + 0.5);
+    if (art === "kuerzer") n.dauer = Math.max(0.5, n.dauer - 0.5);
+    fertig();
+    if (art === "weg") { gewaehlteNote = null; $("muster").hidden = true; return; }
+    if (art === "hoeher" || art === "tiefer") noteHoeren(n);
+    noteZeigen(art);
+  }
+
+  function noteZeigen(zuletzt) {
+    const b = M.bausteinVon(lied, gewaehlteNote.b), nr = b.melodie.findIndex(function (n) { return n.start === gewaehlteNote.start; }), n = b.melodie[nr];
+    const e = partitur.querySelector('.note[data-baustein="' + CSS.escape(b.id) + '"][data-nr="' + nr + '"]');
+    e.classList.add("gewaehlt");
+    const lang = n.dauer === 0.5 ? "ein halber Schlag" : n.dauer === 1 ? "1 Schlag" : String(n.dauer).replace(".", ",") + " Schläge";
+    const reihe = kaestchen(e, PG.Notenzeile.tonname(n.ton, PG.Harmonie.tonartVon(lied)) + ", " + lang, [
+      ["↑", "Halbton höher (Pfeil hoch)", function () { noteAendern("hoeher"); }], ["↓", "Halbton tiefer (Pfeil runter)", function () { noteAendern("tiefer"); }],
+      ["kürzer", "Halben Schlag kürzer (Pfeil links)", function () { noteAendern("kuerzer"); }], ["länger", "Halben Schlag länger (Pfeil rechts)", function () { noteAendern("laenger"); }],
+      ["Löschen", "Note löschen (Entf)", function () { noteAendern("weg"); }]
+    ]);
+    reihe.children[{ hoeher: 0, tiefer: 1, kuerzer: 2, laenger: 3 }[zuletzt] || 0].focus({ preventScroll: true });
+  }
+
+  partitur.addEventListener("click", function (e) {
+    if (inTafel()) return;
+    const kopf = e.target.closest(".notenname"), note = e.target.closest(".note"), flaeche = e.target.closest(".notenflaeche");
+    if (kopf) melodieMenue(kopf);
+    if (!note && !flaeche) return;
+    if (!bearbeiten) { melden("Zum Ändern erst „Bearbeiten“ einschalten.", ["Bearbeiten", function () { modus(true); }]); return; }
+    if (note) {
+      const b = M.bausteinVon(lied, note.dataset.baustein), n = b.melodie[note.dataset.nr];
+      partitur.querySelectorAll(".note.gewaehlt").forEach(function (x) { x.classList.remove("gewaehlt"); });
+      gewaehlteNote = { b: b.id, start: n.start };
+      noteHoeren(n);
+    } else {
+      const ziel = PG.Notenzeile.stelle(flaeche, e.clientX, e.clientY, lied);
+      noteHoeren(M.noteSetzen(ziel.b, ziel.start, ziel.ton));
+      gewaehlteNote = { b: ziel.b.id, start: ziel.start };
+      fertig();
+    }
+    noteZeigen();
+  });
+  $("muster").addEventListener("keydown", function (e) {
+    const art = { ArrowUp: "hoeher", ArrowDown: "tiefer", ArrowLeft: "kuerzer", ArrowRight: "laenger", Delete: "weg", Backspace: "weg" }[e.key];
+    if (!art || !partitur.querySelector(".note.gewaehlt")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    noteAendern(art);
   });
 
   // --- Lied einfügen ----------------------------------------------------------------------------------
@@ -752,14 +870,18 @@
   dialog.addEventListener("close", function () {
     if (dialog.returnValue !== "ok") return;
     const neu = importErgebnis().lied;
+    let ohneStimme = false;
     if (importMusik && importMusik.zeiten.length > 1) {
       Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name } : { quelle: "youtube", mitgehoert: true, youtube: importMusik.youtube || "" },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
+      if (importMusik.gesang && neu.taktart === importMusik.taktart) {
+        ohneStimme = !PG.Melodie.eintragen(neu, importMusik.gesang, importMusik.zeiten.concat(importMusik.ende), Number($("import-transponieren").value));
+      }
       if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
       if (importMusik.youtube) PG.Animation.videoMerken(importMusik.youtube);
     }
-    ersetzen(neu, "Partitur erstellt.", true);
+    ersetzen(neu, ohneStimme ? "Partitur erstellt. Eine gesungene Melodie war nicht zu erkennen." : "Partitur erstellt.", true);
     $("import-text").value = "";
     $("import-titel").value = "";
   });
@@ -929,7 +1051,7 @@
   $("btn-abspielen").addEventListener("click", function () {
     if (PG.Klang.laeuft()) { PG.Klang.stoppen(); return; }
     const stueck = function () { return PG.Animation.baueStueck(lied, ""); };
-    if (!stueck().noten.length) { melden("Hier gibt es noch nichts zu hören. Trag unter „Bearbeiten“ zuerst Töne ein."); return; }
+    if (!stueck().noten.length && !stueck().melodiezeile.length) { melden("Hier gibt es noch nichts zu hören. Trag unter „Bearbeiten“ zuerst Töne ein."); return; }
     this.textContent = "■ Stopp";
     PG.Klang.abspielen(stueck, lied.animation.bpm, function (schlag) {
       PG.Render.markiere(partitur, lied, schlag);
@@ -988,6 +1110,7 @@
     $("meldung").hidden = true;
     leiste.hidden = false;
     seite = 0;
+    if (PG.Notenzeile.sichtbar(lied)) PG.Render.renderPartitur(lied, partitur, {}); // die Kinder brauchen die Melodie-Zeile nicht
     seitenBauen();
     leisteZeigen();
     // Ohne Vollbildrecht (z. B. in einer Vorschau) füllt die Tafel einfach das Fenster.

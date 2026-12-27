@@ -29,3 +29,6 @@
 - Oberfläche schlank halten (Wunsch der Lehrkraft): Die Hauptansicht hat sechs
   Bedienelemente („Abspielen“ kam am 27.12.2026 auf ihren Wunsch dazu). Neue Funktionen gehören hinter „Bearbeiten“, „Mehr“,
   „Weitere Optionen“ oder in die Einstellungen der Animation.
+- Melodie-Zeile (Wunsch vom 27.12.2026): Notenzeile über der Partitur nur für die Lehrkraft,
+  für die Kinder ist sie irrelevant. Nie auf der Tafel, im Druck nur mit Häkchen. Das
+  Trennmodell gehört nicht ins Repo.

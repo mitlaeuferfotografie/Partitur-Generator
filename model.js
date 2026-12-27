@@ -201,6 +201,31 @@ window.PG = window.PG || {};
 
   // --- Lied, Stimmen, Bausteine, Ablauf ------------------------------------
 
+  // --- Melodie-Zeile: Noten für die Lehrkraft über der Partitur --------------
+  // baustein.melodie: [{ start, dauer, ton }] in Schlägen (Schritte von 0,5) und als MIDI-Ton,
+  // nach start geordnet, nie zwei Töne zugleich.
+
+  const TON_TIEF = 48, TON_HOCH = 91;
+
+  function melodieSaeubern(noten, laenge) {
+    const halb = function (x) { return Math.round(Number(x) * 2) / 2; };
+    const liste = noten.map(function (n) { return { start: halb(n.start), dauer: halb(n.dauer), ton: Math.round(Number(n.ton)) }; })
+      .filter(function (n) { return n.start >= 0 && n.start < laenge && n.dauer > 0 && n.ton >= TON_TIEF && n.ton <= TON_HOCH; })
+      .sort(function (a, b) { return a.start - b.start; })
+      .filter(function (n, i, alle) { return !i || n.start > alle[i - 1].start; });
+    liste.forEach(function (n, i) { n.dauer = Math.min(n.dauer, (i + 1 < liste.length ? liste[i + 1].start : laenge) - n.start); });
+    return liste;
+  }
+
+  function noteSetzen(baustein, start, ton) {
+    const noten = baustein.melodie || (baustein.melodie = []);
+    const danach = noten.find(function (n) { return n.start > start; });
+    noten.forEach(function (n) { if (n.start < start) n.dauer = Math.min(n.dauer, start - n.start); });
+    const neu = { start: start, dauer: Math.min(start % 1 ? 0.5 : 1, (danach ? danach.start : baustein.laengeViertel) - start), ton: ton };
+    baustein.melodie = noten.filter(function (n) { return n.start !== start; }).concat(neu).sort(function (a, b) { return a.start - b.start; });
+    return neu;
+  }
+
   function neueStimme(instrumentId) {
     const instr = PG.instrumentById(instrumentId);
     return { id: neueId("stimme"), instrument: instr.id, klangart: instr.klangart, name: instr.name };
@@ -248,6 +273,7 @@ window.PG = window.PG || {};
     baustein.laengeViertel = baustein.laengeTakte * viertelProTakt(lied.taktart);
     // Beim Verlängern bleiben die Silben stehen, beim Kürzen müssen alle sichtbar bleiben.
     if (baustein.laengeViertel < alt) silbenSkalieren(baustein, baustein.laengeViertel / alt);
+    if (baustein.melodie) baustein.melodie = melodieSaeubern(baustein.melodie, baustein.laengeViertel);
     syncZellen(lied);
   }
 
@@ -264,6 +290,9 @@ window.PG = window.PG || {};
         b.zellen[id] = zellen;
       });
       b.laengeViertel = b.laengeTakte * neu;
+      if (b.melodie) b.melodie = melodieSaeubern(b.melodie.filter(function (n) { return n.start % alt < neu; }).map(function (n) {
+        return { start: Math.floor(n.start / alt) * neu + n.start % alt, dauer: n.dauer, ton: n.ton };
+      }), b.laengeViertel);
       silbenSkalieren(b, neu / alt);
     });
     if (lied.auftaktBaustein) auftaktSetzen(lied, lied.auftaktBaustein.laengeViertel);
@@ -283,6 +312,7 @@ window.PG = window.PG || {};
     };
     if (viertel < b.laengeViertel) silbenSkalieren(b, viertel / b.laengeViertel);
     b.laengeViertel = viertel;
+    if (b.melodie) b.melodie = melodieSaeubern(b.melodie, viertel);
     lied.auftaktBaustein = b;
     syncZellen(lied);
   }
@@ -410,6 +440,8 @@ window.PG = window.PG || {};
     if (roh.ansicht === "kompakt") lied.ansicht = "kompakt";
     lied.takteProZeile = begrenze(parseInt(roh.takteProZeile, 10) || 4, 1, 8);
 
+    if (roh.melodieAus === true) lied.melodieAus = true; // Melodie-Zeile ausgeblendet
+    if (roh.melodieStumm === true) lied.melodieStumm = true; // Melodie-Zeile klingt beim Abspielen nicht mit
     if (Number.isInteger(roh.tonart) && roh.tonart >= 0 && roh.tonart < 24) lied.tonart = roh.tonart;
 
     const stimmen = roh.stimmen.slice(0, PG.MAX_STIMMEN).filter(function (s) { return PG.instrumentById(s.instrument); });
@@ -448,6 +480,7 @@ window.PG = window.PG || {};
         laengeViertel: takte * viertelProTakt(lied.taktart), texte: texteVon(b), zellen: b.zellen || {}
       };
       if (Array.isArray(b.akkorde)) neu.akkorde = b.akkorde.slice(0, PG.MAX_TAKTE).map(String);
+      if (Array.isArray(b.melodie)) neu.melodie = melodieSaeubern(b.melodie, neu.laengeViertel);
       return neu;
     });
     if (roh.auftaktBaustein) {
@@ -456,6 +489,7 @@ window.PG = window.PG || {};
         const texte = texteVon(roh.auftaktBaustein);
         if (texte.length) lied.auftaktBaustein.texte = texte;
         lied.auftaktBaustein.zellen = roh.auftaktBaustein.zellen || {};
+        if (Array.isArray(roh.auftaktBaustein.melodie)) lied.auftaktBaustein.melodie = melodieSaeubern(roh.auftaktBaustein.melodie, lied.auftaktBaustein.laengeViertel);
       }
     }
     roh.ablauf.forEach(function (a) {
@@ -504,6 +538,7 @@ window.PG = window.PG || {};
   }
 
   PG.Model = {
+    TON_TIEF, TON_HOCH, noteSetzen, melodieSaeubern,
     neueId, viertelProTakt, istBoomwhacker, hatToene, toeneVon, klingtNach, bloecke, syncZellen,
     silbenAusText, silbenAusZeilen, textAlsString, textSetzen, textNeuVerteilen, textHinzufuegen, textEntfernen,
     silbePositionSetzen, neuesLied, neueStimme, bausteinHinzufuegen, bausteinLaengeSetzen, taktartSetzen,

@@ -45,6 +45,8 @@ window.PG = window.PG || {};
       return lied.ablauf.some(function (a) { return a.bausteinId === b.id; });
     }).forEach(function (b) { haken($("druck-abschnitte"), b.id, b.name); });
     $("druck-ansicht").value = lied.ansicht;
+    $("druck-melodie").parentElement.hidden = !PG.Notenzeile.sichtbar(lied);
+    $("druck-melodie").checked = false;
     pruefen();
     dialog.returnValue = "";
     dialog.showModal();
@@ -67,7 +69,8 @@ window.PG = window.PG || {};
       stimmenFilter: stimmen.length < lied.stimmen.length ? stimmen : null,
       blass: $("druck-blass").checked,
       nurBausteine: alleAbschnitte ? null : abschnitte,
-      grau: $("druck-grau").checked
+      grau: $("druck-grau").checked,
+      melodie: $("druck-melodie").checked
     });
     // Erst drucken, wenn die Instrumentensymbole geladen sind.
     Promise.all(Array.from(blatt.querySelectorAll("img"), function (b) { return b.decode().catch(function () {}); }))
