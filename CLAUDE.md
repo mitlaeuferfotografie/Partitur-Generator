@@ -18,9 +18,8 @@
   Partitur-Ansicht selbst bleibt ohne Markierung.
 - Partitur-Maße nur in `cqw` angeben, damit Bildschirm, Tafel und Druck gleich
   aussehen. Etwa 4 Takte pro Zeile (Lesbarkeit hinten im Raum).
-- Diese App wird NICHT automatisch auf `mitlaeuferfotografie.github.io`
-  eingetragen — die Lehrkraft möchte das zwar, aber die Platzierung (eigene
-  Karte „für Lehrkräfte“ vs. eigener Abschnitt) ist noch mit ihr zu klären.
+- Auf `mitlaeuferfotografie.github.io` steht die App im eigenen Abschnitt
+  „Für Lehrkräfte“ (Entscheidung der Lehrkraft vom 27.12.2026).
 - Oberfläche schlank halten (Wunsch der Lehrkraft): Die Hauptansicht hat fünf
   Bedienelemente. Neue Funktionen gehören hinter „Bearbeiten“, „Mehr“,
   „Weitere Optionen“ oder in die Einstellungen der Animation.
