@@ -13,12 +13,12 @@ window.PG = window.PG || {};
   let lied = null;
   let vorbereitet = false;
 
-  function haken(ziel, wert, text) {
+  function haken(ziel, wert, text, aus) {
     const label = el("label", "haken");
     const box = el("input");
     box.type = "checkbox";
     box.value = wert;
-    box.checked = true;
+    box.checked = !aus;
     label.append(box, text);
     ziel.appendChild(label);
   }
@@ -40,7 +40,7 @@ window.PG = window.PG || {};
     lied = aktuellesLied;
     $("druck-stimmen").replaceChildren();
     $("druck-abschnitte").replaceChildren();
-    lied.stimmen.forEach(function (s) { haken($("druck-stimmen"), s.id, s.name); });
+    lied.stimmen.forEach(function (s) { haken($("druck-stimmen"), s.id, s.name, s.aus); });
     lied.bausteine.filter(function (b) {
       return lied.ablauf.some(function (a) { return a.bausteinId === b.id; });
     }).forEach(function (b) { haken($("druck-abschnitte"), b.id, b.name); });

@@ -25,6 +25,7 @@
     </details>
     <button type="button" id="btn-menue" class="knopf" aria-pressed="false">Bearbeiten</button>
     <span class="abstand"></span>
+    <button type="button" id="btn-abspielen" class="knopf">▶ Abspielen</button>
     <button type="button" id="btn-animation" class="knopf">Mitspielen</button>
     <button type="button" id="btn-tafel" class="knopf knopf-haupt">Tafel</button>
     <details class="menue menue-rechts">
@@ -47,6 +48,7 @@
       <div id="stimmen-liste"></div>
       <div class="knopfreihe">
         <button type="button" id="btn-stimme-neu" class="knopf knopf-klein">+ Stimme</button>
+        <button type="button" id="btn-melodie" class="knopf knopf-klein">+ Melodie</button>
         <button type="button" id="btn-akkorde" class="knopf knopf-klein">Akkordstimmen …</button>
       </div>
       <p class="hinweis">Fertige Muster gibt es, wenn du in der Partitur links auf ein Instrument tippst.</p>
@@ -296,11 +298,15 @@
         <label class="feld">Vorschau <select id="anim-vorlauf" class="anim-wahl"><option value="1">1 Takt voraus</option><option value="2" selected>2 Takte voraus</option><option value="3">3 Takte voraus</option><option value="4">4 Takte voraus</option></select></label>
       </details>
       <details class="mehr" name="anim">
+        <summary>Hörprobe</summary>
+        <label class="feld">Die App spielt mit <select id="anim-klang" class="anim-wahl"><option value="stumm">nichts</option><option value="klick">Klick</option><option value="melodie">nur die Melodie</option><option value="begleitung">nur die Begleitung</option><option value="toene">alle Töne</option><option value="alles">alle Töne und Klick</option></select></label>
+        <label class="feld" id="anim-mischung-feld">Lautstärke <span class="mischung"><span>Original</span><input type="range" id="anim-mischung" min="0" max="100" value="50"><span>Töne</span></span></label>
+      </details>
+      <details class="mehr" name="anim">
         <summary>Üben</summary>
         <label class="feld">Springen <select id="anim-sprung" class="anim-wahl"></select></label>
         <label class="feld">Übetempo <select id="anim-tempo" class="anim-wahl"><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1" selected>100 %</option></select></label>
         <label class="feld">Stimmen <select id="anim-stimme" class="anim-wahl"></select></label>
-        <label class="feld">Zusätzlich hören <select id="anim-klang" class="anim-wahl"><option value="stumm">nichts</option><option value="klick">Klick</option><option value="toene">Klick und Töne</option></select></label>
       </details>
       <button type="button" id="anim-aufnahme" class="knopf knopf-klein">Als Video speichern</button>
       <p id="anim-status" role="status"></p>
@@ -324,6 +330,7 @@
 <script src="model.js"></script>
 <script src="data/beispiel-lied.js"></script>
 <script src="harmonie.js"></script>
+<script src="klang.js"></script>
 <script src="import.js"></script>
 <script src="render.js"></script>
 <script src="print.js"></script>

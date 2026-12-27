@@ -317,8 +317,9 @@ window.PG = window.PG || {};
   function renderPartitur(lied, container, opt) {
     opt = Object.assign({ tonart: PG.Harmonie.tonartVon(lied) }, opt);
     const ansicht = opt.ansicht || lied.ansicht;
-    const stimmen = opt.stimmenFilter && !opt.blass
-      ? lied.stimmen.filter(function (s) { return opt.stimmenFilter.includes(s.id); }) : lied.stimmen;
+    const stimmen = lied.stimmen.filter(function (s) {
+      return opt.stimmenFilter && opt.stimmenFilter.includes(s.id) || !s.aus && (!opt.stimmenFilter || opt.blass);
+    });
     const systeme = baueSysteme(lied, baueGruppen(lied, ansicht, opt.nurBausteine));
 
     const kopf = el("header", "partitur-kopf");
@@ -337,11 +338,53 @@ window.PG = window.PG || {};
     container.classList.toggle("grau", !!opt.grau);
     container.replaceChildren(kopf);
     systeme.forEach(function (s, i) {
-      container.appendChild(zeichneSystem(lied, s, stimmen, opt, i === 0, i === systeme.length - 1));
+      s.element = zeichneSystem(lied, s, stimmen, opt, i === 0, i === systeme.length - 1);
+      container.appendChild(s.element);
     });
+    gezeichnet.set(container, systeme);
     passeTextAn(container);
   }
 
+  // --- Markierung beim Abspielen ------------------------------------------------
+
+  const gezeichnet = new WeakMap(); // Blatt -> Systeme
+  const marke = el("div", "laufmarke");
+  let markiert = null; // System, in dem die Markierung steht
+
+  // Hebt den Schlag hervor, der gerade klingt; schlag zählt über das ganze Lied, null räumt auf.
+  // Kompakte Ansicht: Beim Wiederholen springt die Markierung in denselben Abschnitt zurück.
+  function markiere(container, lied, schlag) {
+    let rest = schlag, stelle = -1;
+    if (schlag !== null && schlag >= 0) {
+      stelle = M.zeitachse(lied).findIndex(function (e) {
+        if (rest < e.baustein.laengeViertel) return true;
+        rest -= e.baustein.laengeViertel;
+        return false;
+      });
+    }
+    const i = Math.floor(rest);
+    let takt = null;
+    const system = stelle >= 0 && (gezeichnet.get(container) || []).find(function (s) {
+      takt = s.takte.find(function (t) { return t.gruppe.stellen.includes(stelle) && i >= t.start && i < t.ende; });
+      return takt;
+    });
+    if (!system) {
+      marke.remove();
+      markiert = null;
+      return;
+    }
+    const zeilen = getComputedStyle(system.element).gridTemplateRows.split(" ").length;
+    setze(marke, ERSTE_SPALTE + takt.spalte + i - takt.start, 1, 2, zeilen - 2);
+    if (marke.parentElement !== system.element) system.element.appendChild(marke);
+    if (markiert === system) return;
+    markiert = system;
+    const r = system.element.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) {
+      const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      system.element.scrollIntoView({ block: "center", behavior: ruhig ? "auto" : "smooth" });
+    }
+  }
+
   PG.el = el;
-  PG.Render = { renderPartitur: renderPartitur, passeTextAn: passeTextAn, vorschau: vorschau, schriftfarbe: schriftfarbe };
+  PG.Render = { renderPartitur: renderPartitur, markiere: markiere, passeTextAn: passeTextAn, vorschau: vorschau, schriftfarbe: schriftfarbe };
 })();

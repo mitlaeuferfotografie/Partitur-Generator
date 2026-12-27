@@ -47,6 +47,9 @@ mit Stimmen, Abschnitten und Einstellungen.
   aus dem Import, sonst sucht die App sie selbst: Steht in der ersten Tonstimme eine
   Melodie, bestimmt sie daraus die Tonart und je Takt einen passenden Begleitakkord;
   stehen dort Grundtöne, ergeben diese die Akkorde. Alles lässt sich ändern
+- **Melodiestimme:** „+ Melodie“ legt sie an, bei fertigen Liedern erkennt die App sie an
+  den Tönen (Häkchen „Melodie“). Jede Stimme lässt sich mit „Eingeschaltet“ aus Partitur,
+  Tafel, Druck und Animation herausnehmen, ohne sie zu löschen
 - **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
   wird erkannt und lässt sich unter „Bearbeiten“ → „Einstellungen“ festlegen
 - Beim Eintragen erklingt der Ton (abschaltbar unter „Einstellungen“). Am PC wählen die
@@ -64,6 +67,10 @@ mit Stimmen, Abschnitten und Einstellungen.
 - **Mitspiel-Animation:** Töne fallen oder laufen auf eine Linie zu, synchron zu
   eigener Musikdatei, YouTube-Video oder Metronom. Synchronisiert wird
   automatisch (Musikdatei) oder durch Tippen auf die „1“ jedes Taktes. Export als Video (nicht bei YouTube)
+- **Abspielen:** spielt die Partitur mit einem eigenen Klang je Instrument, die Melodie etwas
+  lauter. Eine Markierung läuft in der Partitur mit. Die Klänge werden im Browser berechnet, es gibt keine Aufnahmen
+- **Hörprobe:** In der Animation spielt die App die Melodie, die Begleitung oder alle Töne
+  zum Original mit, mit Regler für die Lautstärke
 - Speichern/Öffnen als `.partitur.json`, Autosave im Browser
 
 Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Musikdateien bleiben auf
@@ -102,6 +109,7 @@ print.js                   Druck-Dialog und Druckblatt
 script.js                  Oberfläche, Kästchen-Eingabe, Tafel
 analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“ und „Mithören“
+klang.js                   Instrumentenklänge und Abspielen der Partitur
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
 serve.js                   Lokaler Server mit Texterkennung
 data/instrumente.js        Instrumentenkatalog

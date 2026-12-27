@@ -58,7 +58,8 @@ window.PG = window.PG || {};
       });
     });
     if (folge.length) return tonartAus(folge);
-    if (istMelodie(lied)) return tonartDerMelodie(lied);
+    const melodie = melodieVon(lied, true);
+    if (melodie) return tonartDerMelodie(lied, melodie);
     // Ohne Akkorde zählen die Töne der ersten Tonstimme als Grundtöne.
     const s = lied.stimmen.find(M.hatToene);
     if (s) M.zeitachse(lied).forEach(function (e) {
@@ -87,11 +88,11 @@ window.PG = window.PG || {};
 
   // Begleitstimmen wechseln den Ton höchstens zur Taktmitte. Wechselt er innerhalb eines halben
   // Taktes (3/4 und 2/4: eines Taktes), ist es eine Melodie, außer die Töne folgen den Akkorden.
-  function istMelodie(lied) {
-    const M = PG.Model, s = lied.stimmen.find(M.hatToene), vpt = M.viertelProTakt(lied.taktart);
+  function klingtWieMelodie(lied, s) {
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart);
     const feld = vpt === 4 ? 2 : vpt;
     let bewegt = false, grundtoene = 0, alle = 0;
-    if (s) lied.bausteine.forEach(function (b) {
+    lied.bausteine.forEach(function (b) {
       const fest = gespeichert(lied, b);
       linie(b, s).forEach(function (n, i, noten) {
         const davor = noten[i - 1];
@@ -103,12 +104,23 @@ window.PG = window.PG || {};
     return bewegt && grundtoene < alle * 0.8;
   }
 
+  // Die Melodiestimme des Liedes oder null. stimme.melodie: true/false = von Hand festgelegt,
+  // sonst entscheidet das Aussehen der ersten Tonstimme. mitToenen: nur, wenn schon etwas darin steht
+  function melodieVon(lied, mitToenen) {
+    const M = PG.Model;
+    const gefuellt = function (s) { return lied.bausteine.some(function (b) { return linie(b, s).length; }); };
+    const fest = lied.stimmen.find(function (s) { return s.melodie === true && M.hatToene(s); });
+    if (fest) return !mitToenen || gefuellt(fest) ? fest : null;
+    const erste = lied.stimmen.find(M.hatToene);
+    return erste && erste.melodie !== false && klingtWieMelodie(lied, erste) ? erste : null;
+  }
+
   // Wie gut ein Ton in Dur und Moll passt, ab dem Grundton (nach Temperley)
   const PROFIL_DUR = [5, 2, 3.5, 2, 4.5, 4, 2, 4.5, 2, 3.5, 1.5, 4];
   const PROFIL_MOLL = [5, 2, 3.5, 4.5, 2, 4, 2, 4.5, 3.5, 2, 1.5, 4];
 
-  function tonartDerMelodie(lied) {
-    const M = PG.Model, s = lied.stimmen.find(M.hatToene);
+  function tonartDerMelodie(lied, s) {
+    const M = PG.Model;
     const noten = M.zeitachse(lied).flatMap(function (e) { return linie(e.baustein, s); });
     if (!noten.length) return 0;
     const letzter = noten[noten.length - 1].ton, erster = noten[0].ton;
@@ -165,8 +177,8 @@ window.PG = window.PG || {};
   }
 
   // Schon festgelegte Akkorde gelten weiter, solange sie zu den Tönen des Taktes passen.
-  function akkordeDerMelodie(lied, b, tonart) {
-    const stimme = lied.stimmen.find(PG.Model.hatToene), vpt = PG.Model.viertelProTakt(lied.taktart);
+  function akkordeDerMelodie(lied, b, tonart, stimme) {
+    const vpt = PG.Model.viertelProTakt(lied.taktart);
     const noten = linie(b, stimme), fest = gespeichert(lied, b);
     if (!noten.length) return fest.length ? fest : Array(b.laengeViertel).fill(null);
     const neu = begleiten(lied, b, stimme, tonart);
@@ -265,8 +277,10 @@ window.PG = window.PG || {};
   // Akkorde eines Bausteins je Schlag. Wurde die erste Tonstimme danach von
   // Hand geändert, gilt für diese Schläge der aus den Tönen erratene Akkord.
   function akkordeVon(lied, b, tonart) {
-    if (istMelodie(lied)) return akkordeDerMelodie(lied, b, tonart);
-    const stimmen = lied.stimmen.filter(PG.Model.hatToene);
+    const melodie = melodieVon(lied, true);
+    const stimmen = lied.stimmen.filter(function (s) { return PG.Model.hatToene(s) && s !== melodie && s.melodie !== true; });
+    const begleitet = stimmen.some(function (s) { return linie(b, s).length; });
+    if (melodie && !(b.akkorde && begleitet)) return akkordeDerMelodie(lied, b, tonart, melodie);
     const fest = gespeichert(lied, b);
     let erraten = null;
     const ergebnis = [];
@@ -333,7 +347,9 @@ window.PG = window.PG || {};
   // rhythmus: "bisher" oder ein Schlüssel aus RHYTHMUS }. Bausteine ohne Akkorde bleiben unberührt.
   function stimmenSetzen(lied, wahl) {
     const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), tonart = tonartVon(lied);
-    const erste = lied.stimmen.find(M.hatToene);
+    const melodie = melodieVon(lied, true);
+    if (melodie) M.melodieSetzen(lied, melodie, true); // ab jetzt gibt es Begleitstimmen, von denen sie sich unterscheiden soll
+    const erste = lied.stimmen.find(function (s) { return M.hatToene(s) && s.melodie !== true; }) || melodie;
     const hatte = new Set(lied.stimmen.filter(function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); })
       .map(function (s) { return s.id; }));
     // Der Rhythmus der ersten Stimme wird vorab gemerkt, sie kann selbst neu gesetzt werden.
@@ -378,5 +394,5 @@ window.PG = window.PG || {};
     M.syncZellen(lied);
   }
 
-  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, istMelodie, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
+  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, melodieVon, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
 })();

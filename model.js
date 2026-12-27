@@ -297,12 +297,30 @@ window.PG = window.PG || {};
     syncZellen(lied);
   }
 
+  // Höchstens eine Stimme ist die Melodie. false heißt: ausdrücklich keine Melodie.
+  function melodieSetzen(lied, stimme, an) {
+    const name = PG.instrumentById(stimme.instrument).name;
+    if (an) lied.stimmen.forEach(function (s) { if (s !== stimme && s.melodie) melodieSetzen(lied, s, false); });
+    stimme.melodie = an;
+    if (an && stimme.name === name) stimme.name = "Melodie";
+    else if (!an && stimme.name === "Melodie") stimme.name = name;
+  }
+
+  function melodieHinzufuegen(lied) {
+    if (lied.stimmen.length >= PG.MAX_STIMMEN) return;
+    const s = neueStimme("xylophon");
+    lied.stimmen.unshift(s);
+    melodieSetzen(lied, s, true);
+    syncZellen(lied);
+  }
+
   function instrumentSetzen(lied, stimme, instrumentId) {
     const alt = PG.instrumentById(stimme.instrument);
     const neu = PG.instrumentById(instrumentId);
     if (stimme.name === alt.name) stimme.name = neu.name;
     stimme.instrument = neu.id;
     stimme.klangart = neu.klangart;
+    if (!neu.melodisch && stimme.melodie) melodieSetzen(lied, stimme, false);
     syncZellen(lied);
   }
 
@@ -396,11 +414,15 @@ window.PG = window.PG || {};
     if (stimmen.length) {
       lied.stimmen = stimmen.map(function (s) {
         const instr = PG.instrumentById(s.instrument);
-        return {
+        const stimme = {
           id: String(s.id), instrument: instr.id, name: String(s.name || instr.name),
           klangart: !istBoomwhacker(s) && PG.KLANGZEICHEN[s.klangart] ? s.klangart : instr.klangart
         };
+        if (typeof s.melodie === "boolean" && instr.melodisch) stimme.melodie = s.melodie;
+        if (s.aus === true) stimme.aus = true; // ausgeschaltet: bleibt gespeichert, ist aber nirgends zu sehen
+        return stimme;
       });
+      if (lied.stimmen.every(function (s) { return s.aus; })) delete lied.stimmen[0].aus;
     }
 
     function texteVon(b) {
@@ -483,7 +505,7 @@ window.PG = window.PG || {};
     neueId, viertelProTakt, istBoomwhacker, hatToene, toeneVon, klingtNach, bloecke, syncZellen,
     silbenAusText, silbenAusZeilen, textAlsString, textSetzen, textNeuVerteilen, textHinzufuegen, textEntfernen,
     silbePositionSetzen, neuesLied, neueStimme, bausteinHinzufuegen, bausteinLaengeSetzen, taktartSetzen,
-    auftaktSetzen, stimmeHinzufuegen, stimmeEntfernen, instrumentSetzen, bausteinVon, bausteinEntfernen,
+    auftaktSetzen, stimmeHinzufuegen, stimmeEntfernen, instrumentSetzen, melodieSetzen, melodieHinzufuegen, bausteinVon, bausteinEntfernen,
     bausteinDuplizieren, ablaufHinzufuegen, ablaufEntfernen, ablaufVerschieben, zeitachse, abschnittName,
     musterSetzen, ersterTaktAufAlle, normalisieren, autosave, autosaveLaden, liedAusJSON, liedDownload
   };

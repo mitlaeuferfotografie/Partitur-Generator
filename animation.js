@@ -83,15 +83,23 @@ window.PG = window.PG || {};
   // 2. Stück: alles, was gezeichnet wird, auf einer durchgehenden Schlagachse
   // ==========================================================================
 
+  const OHNE_MELODIE = "ohne-melodie";
+
   function baueStueck(lied, nurStimme) {
     const vpt = M.viertelProTakt(lied.taktart);
-    const stimmen = lied.stimmen.filter(function (s) { return !nurStimme || s.id === nurStimme; });
+    const melodie = PG.Harmonie.melodieVon(lied);
+    // nurStimme: "" = alle eingeschalteten, OHNE_MELODIE oder die Kennung einer Stimme
+    const stimmen = lied.stimmen.filter(function (s) {
+      return nurStimme && nurStimme !== OHNE_MELODIE ? s.id === nurStimme : !s.aus && !(nurStimme && s === melodie);
+    });
     const noten = [], silben = [], abschnitte = [], takte = [];
     const benutzteToene = new Set();
     const tonart = PG.Harmonie.tonartVon(lied);
     // Eine Bahn je Ton bekommen die Boomwhackers, ohne sie die erste Tonstimme. Alle anderen
     // Instrumente haben eine eigene Bahn, ihre Kästchen tragen dort Tonname und Farbe.
-    const mitTonbahnen = stimmen.filter(M.istBoomwhacker);
+    // Auch die Melodie läuft in einer eigenen Bahn, sobald andere Boomwhackers begleiten.
+    const mitTonbahnen = stimmen.filter(function (s) { return M.istBoomwhacker(s) && s !== melodie; });
+    if (!mitTonbahnen.length && stimmen.includes(melodie) && M.istBoomwhacker(melodie)) mitTonbahnen.push(melodie);
     if (!mitTonbahnen.length) mitTonbahnen.push(stimmen.find(M.hatToene));
     let schlag = 0;
 
@@ -101,23 +109,28 @@ window.PG = window.PG || {};
       for (let t = 0; !e.istAuftakt && t < b.laengeViertel; t += vpt) takte.push(schlag + t);
       stimmen.forEach(function (s) {
         const zellen = b.zellen[s.id];
-        const oktave = PG.instrumentById(s.instrument).oktave || 0;
+        const bewegt = s.klangart === "bewegung" && M.klingtNach(s);
         const klaenge = M.klingtNach(s)
-          ? M.bloecke(zellen).map(function (x) { return { i: x.start, dauer: x.ende - x.start }; })
+          ? M.bloecke(zellen).map(function (x) { 
+              // Ein Keyboardton endet mit der Taste, alles andere klingt bis zum Stoppzeichen aus.
+              const stopp = x.gedaempft || bewegt || s.instrument === "keyboard" || !!(zellen[x.ende] && zellen[x.ende].stopp);
+              return { i: x.start, dauer: x.ende - x.start, stopp: stopp };
+            })
           : zellen.map(function (z, i) { return { i: i, dauer: 0 }; }).filter(function (x) { return zellen[x.i].anschlag; });
         klaenge.forEach(function (x) {
           const toene = M.toeneVon(zellen[x.i]), wann = schlag + x.i;
+          const note = { schlag: wann, dauer: x.dauer, stopp: !!x.stopp, bewegt: bewegt, instrument: s.instrument, melodie: s === melodie };
           if (!toene.length || !mitTonbahnen.includes(s)) {
-            noten.push({
-              schlag: wann, dauer: x.dauer, bahn: s.id, toene: toene, oktave: oktave,
+            noten.push(Object.assign(note, {
+              bahn: s.id, toene: toene,
               kacheln: toene.map(function (t) { return { name: PG.Harmonie.tonname(t, tonart), farbe: PG.BOOMWHACKER_FARBEN[t] }; })
-            });
+            }));
             return;
           }
           toene.forEach(function (t) {
             if (noten.some(function (n) { return n.bahn === t && n.schlag === wann; })) return;
             benutzteToene.add(t);
-            noten.push({ schlag: wann, dauer: x.dauer, bahn: t, toene: [t], oktave: oktave, kacheln: [] });
+            noten.push(Object.assign({}, note, { bahn: t, toene: [t], kacheln: [] }));
           });
         });
       });
@@ -405,17 +418,9 @@ window.PG = window.PG || {};
   // 4. Musikquellen mit gemeinsamer Schnittstelle
   // ==========================================================================
 
-  let klang = null; // { ctx, summe, mitschnitt }
+  let klang = null; // siehe klang.js
   function klangwerk() {
-    if (!klang) {
-      const ctx = new AudioContext();
-      const summe = ctx.createGain();
-      const mitschnitt = ctx.createMediaStreamDestination();
-      summe.connect(ctx.destination);
-      summe.connect(mitschnitt);
-      klang = { ctx: ctx, summe: summe, mitschnitt: mitschnitt };
-    }
-    klang.ctx.resume();
+    klang = PG.Klang.werk();
     return klang;
   }
 
@@ -429,6 +434,7 @@ window.PG = window.PG || {};
       anhalten: function () { basis = zeit(); seit = null; },
       setzen: function (t) { basis = t; if (seit !== null) seit = performance.now(); },
       tempo: function (f) { basis = zeit(); if (seit !== null) seit = performance.now(); faktor = f; },
+      lautstaerke: function () {},
       fruehestens: -Infinity,
       ende: function () {}
     };
@@ -447,6 +453,7 @@ window.PG = window.PG || {};
       anhalten: function () { audio.pause(); },
       setzen: function (t) { audio.currentTime = Math.max(0, t); },
       tempo: function (f) { audio.playbackRate = f; },
+      lautstaerke: function (v) { audio.volume = v; },
       fruehestens: 0,
       bereit: new Promise(function (ja, nein) {
         audio.addEventListener("canplay", ja, { once: true });
@@ -512,6 +519,7 @@ window.PG = window.PG || {};
         else player.seekTo(Math.max(0, t), true);
       },
       tempo: function (f) { player.setPlaybackRate(f); },
+      lautstaerke: function (v) { player.setVolume(v * 100); },
       fruehestens: 0,
       bereit: bereit,
       ende: function () { if (player && player.destroy) player.destroy(); $("buehne-video").replaceChildren(); }
@@ -544,28 +552,23 @@ window.PG = window.PG || {};
   // 5. Kontrollklänge
   // ==========================================================================
 
-  function klick(wann, betont) {
-    const k = klang, o = k.ctx.createOscillator(), g = k.ctx.createGain();
-    o.frequency.value = betont ? 1600 : 1100;
-    g.gain.setValueAtTime(0.25, wann);
-    g.gain.exponentialRampToValueAtTime(0.001, wann + 0.05);
-    o.connect(g).connect(k.summe);
-    o.start(wann);
-    o.stop(wann + 0.06);
+  // Mitte: beide voll. Nach rechts wird das Original leiser und die Töne werden lauter, nach links umgekehrt.
+  function mischen() {
+    const x = anim.quelle === "metronom" ? 0.5 : $("anim-mischung").value / 100;
+    if (klang) klang.toene.gain.value = 2 * x;
+    if (quelle) quelle.lautstaerke(Math.min(1, 2 * (1 - x)));
   }
 
-  function tonKlang(wann, ton, oktave, laenge) {
-    const k = klang, o = k.ctx.createOscillator(), g = k.ctx.createGain();
-    const halbtoene = PG.NOTENREIHE.indexOf(ton);
-    o.type = "triangle";
-    o.frequency.value = 261.63 * Math.pow(2, halbtoene / 12 + oktave);
-    g.gain.setValueAtTime(0.0001, wann);
-    g.gain.exponentialRampToValueAtTime(0.3, wann + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.001, wann + laenge);
-    o.connect(g).connect(k.summe);
-    o.start(wann);
-    o.stop(wann + laenge + 0.02);
+  function klangwahlAnpassen() {
+    const wahl = $("anim-klang"), melodie = PG.Harmonie.melodieVon(lied);
+    const an = lied.stimmen.filter(function (s) { return !s.aus && M.hatToene(s); });
+    Array.from(wahl.options).forEach(function (o) {
+      o.disabled = o.value === "melodie" ? !an.includes(melodie) : o.value === "begleitung" ? !an.includes(melodie) || an.length < 2 : false;
+    });
+    if (wahl.selectedOptions[0].disabled) wahl.value = "toene";
   }
+
+  function klick(wann, betont) { PG.Klang.klick(klang, wann, betont); }
 
   // ==========================================================================
   // 6. Bühne und Bedienung
@@ -609,7 +612,7 @@ window.PG = window.PG || {};
     $("anim-youtube-feld").hidden = anim.quelle !== "youtube";
     $("anim-sync").hidden = anim.quelle === "metronom";
     $("anim-automatik").hidden = anim.quelle !== "datei" || !quelle;
-    $("anim-start-feld").hidden = anim.quelle === "metronom";
+    $("anim-start-feld").hidden = $("anim-mischung-feld").hidden = anim.quelle === "metronom";
     buehne.classList.toggle("mit-video", anim.quelle === "youtube");
     $("anim-aufnahme").disabled = anim.quelle === "youtube" || !quelle;
     $("anim-aufnahme").title = anim.quelle === "youtube" ? "YouTube-Videos dürfen nicht mitgeschnitten werden." : "Animation als Videodatei speichern";
@@ -738,6 +741,7 @@ window.PG = window.PG || {};
     if (an) {
       if (schlagJetzt() >= stueck.laenge) zumSchlag(-stueck.vpt);
       einstellungen(!!tippen);
+      mischen();
       quelle.spielen();
     } else quelle.anhalten();
     geplantBis = -Infinity;
@@ -746,18 +750,19 @@ window.PG = window.PG || {};
 
   function klaengePlanen(zeit) {
     const art = $("anim-klang").value;
-    if (art === "stumm" || tippen) return;
+    if (tippen) return;
     const bis = zeit + 0.15 * faktor;
     const von = Math.max(geplantBis, zeit);
     const wann = function (t) { return klang.ctx.currentTime + (t - zeit) / faktor; };
     for (let s = Math.ceil(plan.schlag(von) - 1e-6); s < Math.min(stueck.laenge, plan.schlag(bis)); s++) {
       const t = plan.zeit(s);
-      if (s >= -stueck.vpt && t >= von && t < bis) klick(wann(t), (((s - stueck.auftakt) % stueck.vpt) + stueck.vpt) % stueck.vpt === 0);
+      if ((art === "klick" || art === "alles") && s >= -stueck.vpt && t >= von && t < bis) klick(wann(t), (((s - stueck.auftakt) % stueck.vpt) + stueck.vpt) % stueck.vpt === 0);
     }
-    if (art === "toene") {
+    if (["melodie", "begleitung", "toene", "alles"].includes(art)) {
       stueck.noten.forEach(function (n) {
+        if ((art === "melodie" && !n.melodie) || (art === "begleitung" && n.melodie)) return;
         const t = plan.zeit(n.schlag);
-        if (t >= von && t < bis) n.toene.forEach(function (ton) { tonKlang(wann(t), ton, n.oktave, n.dauer > 1 ? 1.2 : 0.4); });
+        if (t >= von && t < bis) PG.Klang.spielen(klang, n, wann(t), (plan.zeit(n.schlag + 1) - t) / faktor);
       });
     }
     geplantBis = bis;
@@ -902,7 +907,10 @@ window.PG = window.PG || {};
     anim = lied.animation;
     const wahl = $("anim-stimme");
     wahl.replaceChildren(new Option("Alle Stimmen", ""));
-    lied.stimmen.forEach(function (s) { wahl.add(new Option("Nur " + s.name, s.id)); });
+    const melodie = PG.Harmonie.melodieVon(lied), an = lied.stimmen.filter(function (s) { return !s.aus; });
+    if (an.includes(melodie) && an.length > 1) wahl.add(new Option("Alle ohne Melodie", OHNE_MELODIE));
+    an.forEach(function (s) { wahl.add(new Option("Nur " + s.name, s.id)); });
+    klangwahlAnpassen();
     const zeigen = neuGehoert && anim.mitgehoert && anim.youtube === videoFrei;
     neuGehoert = false;
     if (zeigen) $("anim-musikteil").open = true;
@@ -945,6 +953,7 @@ window.PG = window.PG || {};
     if (quelle) quelle.tempo(faktor);
   });
   $("anim-stimme").addEventListener("change", stueckBauen);
+  $("anim-mischung").addEventListener("input", mischen);
   $("anim-musik-knopf").addEventListener("click", function () { einstellungen($("anim-musik").hidden); });
   $("anim-vollbild").addEventListener("click", function () {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -994,11 +1003,11 @@ window.PG = window.PG || {};
     }
   });
 
-  // Kurzer Ton beim Eintragen. Ohne Tonhöhe (Rhythmusinstrument) ein Klick.
-  function vorspielen(toene, oktave) {
+  // Kurzer Klang beim Eintragen
+  function vorspielen(stimme, toene) {
     const wann = klangwerk().ctx.currentTime + 0.01;
-    if (!toene.length) klick(wann, false);
-    toene.forEach(function (t) { tonKlang(wann, t, oktave, 0.6); });
+    klang.toene.gain.value = 1;
+    PG.Klang.spielen(klang, { instrument: stimme.instrument, toene: toene, dauer: 0, melodie: true }, wann, 0.6);
   }
 
   PG.Animation = {

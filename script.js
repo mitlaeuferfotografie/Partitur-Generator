@@ -35,7 +35,7 @@
     $("werkzeuge").hidden = leer || !bearbeiten;
     $("editor").hidden = !bearbeiten || (spalteZu && !leer);
     partitur.parentElement.hidden = leer;
-    ["btn-speichern", "btn-drucken", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
+    ["btn-speichern", "btn-drucken", "btn-abspielen", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
     if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: bearbeiten });
     const mitToenen = lied.stimmen.some(M.hatToene);
     $("toene").hidden = $("btn-halbtoene").hidden = !mitToenen;
@@ -68,6 +68,7 @@
 
   // Ohne Töne gibt es noch nichts zu spielen, dann geht es gleich mit dem Bearbeiten weiter.
   function ersetzen(neuesLied, text, zurueck) {
+    PG.Klang.stoppen();
     lied = neuesLied;
     const gefuellt = lied.bausteine.some(function (b) {
       return lied.stimmen.some(function (s) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); });
@@ -184,7 +185,8 @@
     if (lied.auftaktBaustein) $("lied-auftakt-text").value = M.textAlsString(lied.auftaktBaustein, 0);
 
     $("stimmen-liste").replaceChildren.apply($("stimmen-liste"), lied.stimmen.map(stimmenEintrag));
-    $("btn-stimme-neu").disabled = lied.stimmen.length >= PG.MAX_STIMMEN;
+    $("btn-stimme-neu").disabled = $("btn-melodie").disabled = lied.stimmen.length >= PG.MAX_STIMMEN;
+    $("btn-melodie").hidden = !!PG.Harmonie.melodieVon(lied);
     $("bausteine-liste").replaceChildren.apply($("bausteine-liste"), lied.bausteine.map(bausteinEintrag));
     $("ablauf-liste").replaceChildren.apply($("ablauf-liste"), lied.ablauf.map(ablaufEintrag));
     $("ablauf-neu").replaceChildren.apply($("ablauf-neu"), lied.bausteine.map(function (b) {
@@ -192,6 +194,17 @@
     }));
     $("btn-zurueck").disabled = !undo.length;
     $("btn-vor").disabled = !redo.length;
+  }
+
+  function hakenFeld(text, an, fokus, beiAenderung, gesperrt) {
+    const label = el("label", "haken"), box = el("input");
+    box.type = "checkbox";
+    box.checked = an;
+    box.disabled = !!gesperrt;
+    box.dataset.fokus = fokus;
+    box.addEventListener("change", function () { beiAenderung(box.checked); fertig(); });
+    label.append(box, text);
+    return label;
   }
 
   function stimmenEintrag(s) {
@@ -216,6 +229,11 @@
         s.klangart, "Klangart", "klang-" + s.id, function (wert) { s.klangart = wert; }));
     }
     e.appendChild(zweite);
+    const sichtbar = lied.stimmen.filter(function (x) { return !x.aus; });
+    const schalter = el("div", "schalter");
+    schalter.appendChild(hakenFeld("Eingeschaltet", !s.aus, "an-" + s.id, function (an) { if (an) delete s.aus; else s.aus = true; }, !s.aus && sichtbar.length === 1));
+    if (M.hatToene(s)) schalter.appendChild(hakenFeld("Melodie", PG.Harmonie.melodieVon(lied) === s, "melodie-" + s.id, function (an) { M.melodieSetzen(lied, s, an); }));
+    e.appendChild(schalter);
     return e;
   }
 
@@ -289,6 +307,11 @@
   $("lied-ansicht").addEventListener("change", function () { lied.ansicht = this.value; fertig(); });
   $("lied-tonname").addEventListener("change", function () { lied.tonnameAnzeigen = this.checked; fertig(); });
   $("lied-neue-zeile").addEventListener("change", function () { lied.abschnittNeueZeile = this.checked; fertig(); });
+  $("btn-melodie").addEventListener("click", function () {
+    M.melodieHinzufuegen(lied);
+    fertig();
+    melden("Die Melodiestimme steht ganz oben. Trag dort die Töne ein.");
+  });
   $("btn-stimme-neu").addEventListener("click", function () {
     const frei = ["klanghoelzer", "triangel", "boomwhacker"].concat(PG.INSTRUMENTE.map(function (i) { return i.id; })).find(function (id) {
       return !lied.stimmen.some(function (s) { return s.instrument === id; });
@@ -422,7 +445,7 @@
 
   function hoeren(stimme, wert) {
     if (!hoerbar || !stimme || !wert.anschlag) return;
-    PG.Animation.vorspielen(M.toeneVon(wert), PG.instrumentById(stimme.instrument).oktave || 0);
+    PG.Animation.vorspielen(stimme, M.toeneVon(wert));
   }
 
   function renderToene() {
@@ -770,22 +793,22 @@
     // Volle Stimmen bleiben zunächst, leere und neue bekommen die fehlenden Akkordtöne.
     const gefuellt = function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); };
     const vergeben = new Set(lied.stimmen.filter(gefuellt).map(function (s) { return H.ROLLEN.indexOf(s.name); }));
-    const erste = lied.stimmen.find(M.hatToene);
-    const melodie = H.istMelodie(lied);
-    if (erste && gefuellt(erste) && !melodie && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // spielt schon die Grundtöne
+    const melodie = H.melodieVon(lied);
+    const erste = lied.stimmen.find(function (s) { return M.hatToene(s) && s !== melodie; });
+    if (erste && gefuellt(erste) && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // spielt schon die Grundtöne
     const naechste = function () {
       const rolle = [0, 1, 2].find(function (r) { return !vergeben.has(r); });
       vergeben.add(rolle);
       return rolle;
     };
     $("akkorde-stimmen").replaceChildren();
-    lied.stimmen.forEach(function (s, platz) { akkordeReihe(platz, M.hatToene(s) && !gefuellt(s) ? naechste() : undefined); });
+    lied.stimmen.forEach(function (s, platz) { akkordeReihe(platz, s !== melodie && M.hatToene(s) && !gefuellt(s) ? naechste() : undefined); });
     for (let platz = lied.stimmen.length; platz < PG.MAX_STIMMEN; platz++) {
       const rolle = naechste();
       if (rolle === undefined) break;
       akkordeReihe(platz, rolle);
     }
-    $("akkorde-rhythmus").value = melodie ? "eins" : "bisher"; // im Rhythmus der Melodie wären Begleittöne zu unruhig
+    $("akkorde-rhythmus").value = melodie && !(erste && gefuellt(erste)) ? "eins" : "bisher"; // im Rhythmus der Melodie wären Begleittöne zu unruhig
     stimmenDialog.returnValue = "";
     akkordeVorschau();
     stimmenDialog.showModal();
@@ -840,6 +863,21 @@
     fertig();
     melden("Stimmen angepasst.", true);
   });
+
+  // --- Abspielen -------------------------------------------------------------------------------------
+
+  $("btn-abspielen").addEventListener("click", function () {
+    if (PG.Klang.laeuft()) { PG.Klang.stoppen(); return; }
+    const stueck = function () { return PG.Animation.baueStueck(lied, ""); };
+    if (!stueck().noten.length) { melden("Hier gibt es noch nichts zu hören. Trag unter „Bearbeiten“ zuerst Töne ein."); return; }
+    this.textContent = "■ Stopp";
+    PG.Klang.abspielen(stueck, lied.animation.bpm, function (schlag) {
+      PG.Render.markiere(partitur, lied, schlag);
+      if (schlag === null) $("btn-abspielen").textContent = "▶ Abspielen";
+    });
+  });
+  // Dort laufen eigene Klänge, oder es gibt keinen Stopp-Knopf.
+  ["btn-animation", "btn-tafel", "btn-musik", "btn-mithoeren"].forEach(function (id) { $(id).addEventListener("click", PG.Klang.stoppen); });
 
   // --- Tafel: seitenweise, ohne Bedienelemente -----------------------------------------------------------
 

@@ -14,15 +14,18 @@
 - Keine Beispiel-Partituren mit geschützten Liedtexten ins Repo — nur
   gemeinfreie Lieder oder Platzhaltertext.
 - Abschnitt 3 der Notiz („Keine laufende Markierung / kein Abspielen“) hat die
-  Lehrkraft am 27.12.2026 aufgehoben: Sie wünscht die Mitspiel-Animation. Die
-  Partitur-Ansicht selbst bleibt ohne Markierung.
+  Lehrkraft am 27.12.2026 aufgehoben: Sie wünscht die Mitspiel-Animation und
+  beim Abspielen eine mitlaufende Markierung in der Partitur. Tafel und Druck bleiben
+  ohne Markierung.
 - Statt höchstens 3 Stimmen (Notiz, Abschnitte 3 und „Vorschläge“) sind seit dem
   27.12.2026 auf Wunsch der Lehrkraft bis zu 10 erlaubt. Eine Partiturzeile muss
   trotzdem ganz auf eine 16:9-Tafel passen (`stimmenhoehe` in `render.js`).
+- Klänge werden in `klang.js` berechnet: keine Aufnahmen, keine Klangbibliothek. Ein neues
+  Instrument braucht dort einen Eintrag in `STABKLANG` oder `SCHLAGKLANG`.
 - Partitur-Maße nur in `cqw` angeben, damit Bildschirm, Tafel und Druck gleich
   aussehen. Etwa 4 Takte pro Zeile (Lesbarkeit hinten im Raum).
 - Auf `mitlaeuferfotografie.github.io` steht die App im eigenen Abschnitt
   „Für Lehrkräfte“ (Entscheidung der Lehrkraft vom 27.12.2026).
-- Oberfläche schlank halten (Wunsch der Lehrkraft): Die Hauptansicht hat fünf
-  Bedienelemente. Neue Funktionen gehören hinter „Bearbeiten“, „Mehr“,
+- Oberfläche schlank halten (Wunsch der Lehrkraft): Die Hauptansicht hat sechs
+  Bedienelemente („Abspielen“ kam am 27.12.2026 auf ihren Wunsch dazu). Neue Funktionen gehören hinter „Bearbeiten“, „Mehr“,
   „Weitere Optionen“ oder in die Einstellungen der Animation.
