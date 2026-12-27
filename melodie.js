@@ -126,12 +126,17 @@ window.PG = window.PG || {};
     wechsel: 0.02, weite: 0.002, // Abzug für einen neuen Ton und je Halbton Abstand
     fremd: 0.45, akkord: 0.04, // Abzug für Töne, die in der Nähe nicht vorkommen; Zuschlag im Akkord
     silbe: 0.05, ohneSilbe: 0.025, einsatz: 0.5, neuAb: 0.6, // Töne beginnen mit einer Silbe oder einem Einsatz
-    stille: 0.45, stilleBeiSilbe: 0.55, ruhe: 0
+    stille: 0.45, stilleBeiSilbe: 0.55, ruhe: 0,
+    nachbar: 0.2, leiter: 0 // Anteil der Halbtöne daneben; Abzug für Töne außerhalb der Tonleiter
   };
   // Mit den Noten aus dem Modell (v.noten). ruhe: wie viel dessen Pausen zählen
   const MIT_MODELL = {
     kurve: 0.1, messung: 0.33, modell: 0.36, wechsel: 0.022, weite: 0.007, fremd: 0.45, akkord: 0.03,
-    silbe: 0.01, ohneSilbe: 0.03, einsatz: 2.2, neuAb: 1.7, stille: 0.3, stilleBeiSilbe: 0.75, ruhe: 0.65
+    silbe: 0.01, ohneSilbe: 0.03, einsatz: 2.2, neuAb: 1.7, stille: 0.3, stilleBeiSilbe: 0.75, ruhe: 0.65,
+    // Ist bekannt, auf welchen Noten eine Silbe beginnt (liedtext.js): übrige Noten zählen kaum als Einsatz,
+    // und ein neuer Ton ohne Silbe kostet mehr.
+    rest: 0.2, ohneNote: 0.1,
+    nachbar: 0.35, leiter: 0.3 // Halb Gesprochenes liegt oft einen Halbton daneben
   };
 
   // Was in jedem Achtel eines Durchgangs zu hören ist
@@ -173,7 +178,7 @@ window.PG = window.PG || {};
         let klang = 0;
         feld.neu = 0;
         v.noten.forEach(function (n) {
-          if (n.start >= t0 - lang / 2 && n.start < t0 + lang / 2) feld.neu = 1;
+          if (n.start >= t0 - lang / 2 && n.start < t0 + lang / 2) feld.neu = Math.max(feld.neu, n.silbe === false ? g.rest : 1);
           const teil = (Math.min(ende, n.start + n.dauer) - Math.max(ab, n.start)) / (ende - ab), ton = Math.round(n.ton - stimmung);
           if (teil <= 0) return;
           klang += teil;
@@ -211,27 +216,31 @@ window.PG = window.PG || {};
   }
 
   // Mittelt mehrere Durchgänge desselben Abschnitts in gemeinsamer Oktavlage.
-  function mitteln(durchgaenge, proTakt) {
+  // mitSilben: Die Noten wissen schon, wo eine Silbe beginnt. Der Text sagt dann nur noch, wo keine Pause ist.
+  function mitteln(durchgaenge, proTakt, mitSilben) {
     const gesungen = durchgaenge.filter(function (d) { return d.felder.filter(function (f) { return f.lage; }).length >= d.felder.length * 0.08; });
     if (!gesungen.length) return null;
     const lagen = gesungen.map(function (d) { return oktaven(d.felder, proTakt); }), mitText = gesungen.filter(function (d) { return d.silben; });
     return gesungen[0].felder.map(function (nichts, f) {
-      const neu = { toene: new Float64Array(128), stille: 0, neu: 0, gesang: 0, silbe: mitText.length ? 0 : -1 };
+      const neu = { toene: new Float64Array(128), stille: 0, neu: 0, gesang: 0, silbe: mitText.length && !mitSilben ? 0 : -1, text: 0 };
       gesungen.forEach(function (d, i) {
         const x = d.felder[f], o = lagen[i][f];
         neu.stille += x.stille / gesungen.length;
         neu.neu += x.neu / gesungen.length;
         if (x.gesang) neu.gesang += 1 / gesungen.length;
         for (let k = 30; k < 100; k++) if (x.toene[k]) neu.toene[k + o] += x.toene[k] / gesungen.length;
-        if (d.silben && d.silben.has(f)) neu.silbe += 1 / mitText.length;
+        if (d.silben && d.silben.has(f)) neu.text += 1 / mitText.length;
       });
+      if (!neu.silbe) neu.silbe = neu.text;
       return neu;
     });
   }
 
+  const LEITER = [0, 2, 4, 5, 7, 9, 11];
+
   // Welche der zwölf Töne in der Nähe eines Takts vorkommen, in den Akkorden und im Gesang. So darf
-  // die Tonart mitten im Lied wechseln.
-  function umfeld(felder, akkorde, proTakt) {
+  // die Tonart mitten im Lied wechseln. Töne außerhalb der passendsten Tonleiter zählen weniger, außer im Akkord.
+  function umfeld(felder, akkorde, proTakt, g) {
     const takte = felder.length / proTakt, je = [];
     for (let t = 0; t < takte; t++) {
       const w = new Float64Array(12);
@@ -243,20 +252,25 @@ window.PG = window.PG || {};
     }
     return je.map(function (nichts, t) {
       const w = new Float64Array(12);
-      je.forEach(function (x, u) { const g = Math.exp(-Math.abs(u - t) / 2.5); for (let k = 0; k < 12; k++) w[k] += g * x[k]; });
+      je.forEach(function (x, u) { const nah = Math.exp(-Math.abs(u - t) / 2.5); for (let k = 0; k < 12; k++) w[k] += nah * x[k]; });
       const grenze = Array.from(w).sort(function (a, b) { return b - a; })[5] || 1;
-      return w.map(function (x) { return Math.min(1, x / grenze); });
+      const leitern = w.map(function (nichts, grund) { return LEITER.reduce(function (s, x) { return s + w[(grund + x) % 12]; }, 0); });
+      const grund = leitern.indexOf(Math.max.apply(null, leitern));
+      return w.map(function (x, k) {
+        const passt = LEITER.includes((k - grund + 12) % 12) || (akkorde[t] || []).includes(k);
+        return Math.min(1, x / grenze) * (passt ? 1 : 1 - g.leiter);
+      });
     });
   }
 
   // Wählt je Achtel den Ton und die Stellen, an denen ein Ton neu beginnt.
-  function notenAus(felder, nah, akkorde, proTakt, g, mitModell) {
+  function notenAus(felder, nah, akkorde, proTakt, g, mitModell, mitSilben) {
     const stufen = [0];
     for (let t = 53; t <= 88; t++) stufen.push(t);
     let wert = stufen.map(function () { return 0; });
     const wege = [];
     felder.forEach(function (f, i) {
-      const weg = [], t = Math.floor(i / proTakt), beginn = f.silbe < 0 && mitModell ? f.neu : f.silbe, einsatz = beginn < 0 ? 0 : g.silbe * beginn - g.ohneSilbe * (1 - beginn);
+      const weg = [], t = Math.floor(i / proTakt), beginn = f.silbe < 0 && mitModell ? f.neu : f.silbe, einsatz = beginn < 0 ? 0 : g.silbe * beginn - (mitSilben ? g.ohneNote : g.ohneSilbe) * (1 - beginn);
       wert = stufen.map(function (ton, k) {
         let p = -Infinity;
         wert.forEach(function (w, j) {
@@ -264,8 +278,8 @@ window.PG = window.PG || {};
           if (q > p) { p = q; weg[k] = j; }
         });
         // Singt nur einer von drei Durchgängen (etwa der Chor am Schluss), bleibt die Stelle eine Pause.
-        if (!ton) return p + f.stille * g.stille + (f.gesang < 0.45 ? 0.3 : 0) - (f.silbe > 0 ? g.stilleBeiSilbe * f.silbe : 0);
-        const klingt = f.toene[ton] + 0.2 * (f.toene[ton - 1] + f.toene[ton + 1]);
+        if (!ton) return p + f.stille * g.stille + (f.gesang < 0.45 ? 0.3 : 0) - g.stilleBeiSilbe * f.text;
+        const klingt = f.toene[ton] + g.nachbar * (f.toene[ton - 1] + f.toene[ton + 1]);
         return p + klingt - g.fremd * (1 - nah[t][ton % 12]) + ((akkorde[t] || []).includes(ton % 12) ? g.akkord : 0);
       });
       wege.push(weg);
@@ -302,9 +316,10 @@ window.PG = window.PG || {};
 
   // Schreibt die Melodie in die Abschnitte des Lieds. zeiten: Beginn aller Takte und das Ende.
   // v: aus verlauf(), dazu v.noten, wenn das Modell gerechnet hat. Sitzen die Silben schon, geben sie
-  // vor, wo ein Ton beginnt. Ergebnis: Anteil der Schläge mit einem Ton (0 = keine Stimme gefunden).
+  // vor, wo ein Ton beginnt; genauer geht es, wenn die Noten selbst n.silbe kennen.
+  // Ergebnis: Anteil der Schläge mit einem Ton (0 = keine Stimme gefunden).
   function eintragen(lied, v, zeiten, transponieren) {
-    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), proTakt = vpt * TEILUNG, stimmung = verstimmung(v), still = 0.1 * lautstaerke(v.pegel), durchgaenge = new Map(), g = v.noten ? MIT_MODELL : OHNE_MODELL;
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), proTakt = vpt * TEILUNG, stimmung = verstimmung(v), still = 0.1 * lautstaerke(v.pegel), durchgaenge = new Map(), g = v.noten ? MIT_MODELL : OHNE_MODELL, mitSilben = !!v.noten && v.noten.some(function (n) { return n.silbe; });
     let takt = 0;
     M.zeitachse(lied).forEach(function (e) {
       if (e.istAuftakt) return;
@@ -315,10 +330,10 @@ window.PG = window.PG || {};
     });
     let toene = 0, schlaege = 0;
     durchgaenge.forEach(function (liste, b) {
-      const felder = mitteln(liste, proTakt), akkorde = akkordToene(b).map(function (a) { return a.map(function (x) { return (x - transponieren + 24) % 12; }); });
+      const felder = mitteln(liste, proTakt, mitSilben), akkorde = akkordToene(b).map(function (a) { return a.map(function (x) { return (x - transponieren + 24) % 12; }); });
       schlaege += b.laengeViertel;
       if (!felder) return;
-      b.melodie = notenAus(felder, umfeld(felder, akkorde, proTakt), akkorde, proTakt, g, !!v.noten).map(function (n) { return { start: n.start, dauer: n.dauer, ton: n.ton + transponieren }; });
+      b.melodie = notenAus(felder, umfeld(felder, akkorde, proTakt, g), akkorde, proTakt, g, !!v.noten, mitSilben).map(function (n) { return { start: n.start, dauer: n.dauer, ton: n.ton + transponieren }; });
       b.melodie.forEach(function (n) { toene += n.dauer; });
     });
     return toene / schlaege;

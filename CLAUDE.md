@@ -47,11 +47,15 @@
 - Trennmodell aus Ultimate Vocal Remover: Namensnennung im Dialog behalten (Entscheidung der Lehrkraft vom
   27.12.2026). Eine eindeutige Lizenz des Modells fehlt. Widerspricht UVR, Trennung sofort ausbauen. Vor jedem
   neuen Modell die Lizenz des Modells selbst klären, nicht nur die des Programms oder einer Kopie.
-- Melodie-Zeile: Die Gewichte in `melodie.js` sind an drei Liedern mit gedruckten Noten geprüft
-  (richtige Töne 88, 65 und 93 %, ohne GAME 84, 63 und 86 %). Vor Änderungen dort neu messen. Die Noten
+- Melodie-Zeile: Die Gewichte in `melodie.js` sind an vier Liedern mit gedruckten Noten geprüft
+  (richtige Töne 88, 65, 92 und 69 %, das vierte ist halb gesprochen). Vor Änderungen dort neu messen. Die Noten
   sind geschützt und gehören nicht ins Repo. Silben werden vor der Melodie gesetzt, sie geben ihr den Rhythmus.
   Ohne Gewinn getestet: höhere Schwellen im Segmentierer, Ansätze nach Notenlänge gewichten, ähnliche Takte
-  innerhalb eines Abschnitts mitteln, Silben zählen. Beim Buchvergleich bleiben je nach Lied 6 bis 14 % Ansätze zu viel.
+  innerhalb eines Abschnitts mitteln. Ansätze ohne Silbe zählen kaum (`liedtext.js`, `n.silbe` an den Noten),
+  das senkte die überzähligen Töne um ein Drittel. Die Wörter dabei nicht auf die Notenanfänge rücken, das kostet Töne.
+- Klingt eine Melodie ganz falsch, zuerst das Tempo prüfen: Bei halbem Tempo fallen Achtel durchs Raster.
+  `halbSoSchnell` in `analyse.js` verdoppelt es nur, wenn fast jeder Takt in der Mitte den Akkord wechselt
+  (geprüft an elf Liedern, eins davon betroffen).
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).

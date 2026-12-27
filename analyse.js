@@ -523,13 +523,33 @@ window.PG = window.PG || {};
 
   // optionen: { tempoFaktor: 0.5|1|2, taktart: 0 (automatisch)|2|3|4, versatz: Schläge }
   function auswerten(m, optionen) {
-    const o = Object.assign({ tempoFaktor: 1, taktart: 0, versatz: 0 }, optionen);
     if (!m.raster) {
-      m.raster = schlagRaster(m.einsatz);
+      const setzen = function (raster) {
+        m.raster = raster;
+        raster.staerke = raster.zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; });
+      };
+      const raster = schlagRaster(m.einsatz);
       // Das Messfenster reicht in die Zukunft, Einsätze erscheinen darum 7 ms zu früh.
-      m.raster.zeiten = m.raster.zeiten.map(function (t) { return t + 0.007; });
-      m.raster.staerke = m.raster.zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; });
+      raster.zeiten = raster.zeiten.map(function (t) { return t + 0.007; });
+      setzen(raster);
+      if (halbSoSchnell(taktweise(m, {}))) setzen(tempoAendern(m.raster, 2));
     }
+    return taktweise(m, optionen);
+  }
+
+  // Wechselt der Akkord in fast jedem Takt genau in der Mitte, sind es in Wahrheit zwei Takte: Das Tempo ist
+  // halb so hoch geschätzt, und Achtel neben dem Schlag fielen in der Melodie durchs Raster.
+  function halbSoSchnell(e) {
+    if (e.taktart !== 4 || e.bpm > 100) return false;
+    const doppelt = e.takte.filter(function (t) {
+      const a = t.akkorde.map(function (x) { return JSON.stringify(x); });
+      return a[0] === a[1] && a[1] !== a[2] && a[2] === a[3];
+    });
+    return doppelt.length >= e.takte.length * 0.9;
+  }
+
+  function taktweise(m, optionen) {
+    const o = Object.assign({ tempoFaktor: 1, taktart: 0, versatz: 0 }, optionen);
     const raster = tempoAendern(m.raster, o.tempoFaktor);
     const grenzen = hoerbar(m);
     const zeiten = raster.zeiten.filter(function (t) { return t > grenzen[0] - raster.schlag * 0.5 && t < grenzen[1] + raster.schlag * 0.25; });

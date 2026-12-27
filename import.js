@@ -401,5 +401,5 @@ window.PG = window.PG || {};
     });
   }
 
-  PG.Import = { silbenSetzen: silbenSetzen, bauen: bauen, zerlege: zerlege, leseAkkord: leseAkkord };
+  PG.Import = { istAkkordzeile: istAkkordzeile, silbenSetzen: silbenSetzen, bauen: bauen, zerlege: zerlege, leseAkkord: leseAkkord };
 })();

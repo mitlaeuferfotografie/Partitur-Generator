@@ -280,7 +280,7 @@ window.PG = window.PG || {};
       noten: !gruende.text && !(await PG.Erkenner.vorhanden("noten"))
     };
     notenGehen = !gruende.text;
-    $("musik-text-feld").hidden = !textWeg;
+    $("musik-text-feld").hidden = $("musik-liedtext").hidden = !textWeg;
     $("musik-melodie-feld").hidden = !trennWeg;
     $("musik-text").checked = !!textWeg && !fehlt.text;
     $("musik-melodie").checked = !!trennWeg && !fehlt.gesang && !fehlt.noten;
@@ -505,9 +505,12 @@ window.PG = window.PG || {};
     });
   }
 
+  // Der eingefügte Text ist genauer als der gehörte und zeigt auch, wie viele Töne gesungen werden.
   function woerterMitSchlag() {
     if (!woerter) return null;
-    return A.woerterAnlegen(klangbild, woerter, ergebnis.takte.map(function (t) { return t.zeit; }).concat(ergebnis.ende), ergebnis.taktart);
+    const eigener = $("musik-eigener-text").value, richtig = eigener.trim() ? PG.Liedtext.abgleichen(woerter, eigener) : woerter;
+    if (gesang && gesang.noten) PG.Liedtext.verbinden(richtig, gesang.noten);
+    return A.woerterAnlegen(klangbild, richtig, ergebnis.takte.map(function (t) { return t.zeit; }).concat(ergebnis.ende), ergebnis.taktart);
   }
   function textZwischen(gesetzt, vonTakt, bisTakt) {
     const t = gesetzt.filter(function (w) { return w.schlag >= vonTakt * ergebnis.taktart && w.schlag < bisTakt * ergebnis.taktart; })
@@ -729,7 +732,8 @@ window.PG = window.PG || {};
     $("musik-datei").hidden = mit;
     $("musik-mithoeren").hidden = !mit;
     $("musik-datei").value = $("musik-link").value = $("musik-gesang").value = "";
-    $("musik-stimme").open = false;
+    $("musik-stimme").open = $("musik-liedtext").open = false;
+    $("musik-eigener-text").value = "";
     $("musik-stimme").hidden = mit;
     $("musik-ergebnis").hidden = true;
     $("musik-balken").hidden = true;
@@ -783,6 +787,11 @@ window.PG = window.PG || {};
     else dialog.close("ok");
   });
   $("musik-ohne").addEventListener("click", function () { dialog.close("ok"); });
+  $("musik-eigener-text").addEventListener("input", function () {
+    if (!this.value.trim() || $("musik-text").checked) return;
+    $("musik-text").checked = true; // ohne die Texterkennung weiß die App nicht, wann welches Wort kommt
+    dauerZeigen();
+  });
   $("musik-gesang").addEventListener("change", function () { gesang = null; dauerZeigen(); });
   ["musik-text", "musik-melodie"].forEach(function (id) { $(id).addEventListener("change", dauerZeigen); });
   $("musik-teilen").addEventListener("click", teilen);
@@ -795,6 +804,7 @@ window.PG = window.PG || {};
     spielen(false);
     if (dialog.returnValue === "ok" && ergebnis) {
       const zeiten = ergebnis.takte.slice(von, bis + 1).map(function (t) { return t.zeit; });
+      if (gesang && gesang.noten) gesang.noten.forEach(function (n) { delete n.silbe; });
       const gesetzt = textGewollt() ? woerterMitSchlag() : null;
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: liedtitel(),

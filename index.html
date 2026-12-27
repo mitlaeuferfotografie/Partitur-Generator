@@ -296,6 +296,11 @@
         <small id="musik-nachweis-trennen" hidden>Gesang getrennt mit einem Modell aus <a href="https://github.com/Anjok07/ultimatevocalremovergui" target="_blank" rel="noopener">Ultimate Vocal Remover</a> von Anjok07, aufr33 und weiteren</small>
         <small id="musik-nachweis" hidden>Noten mit <a href="https://github.com/openvpi/GAME" target="_blank" rel="noopener">GAME</a> von Team OpenVPI (<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>, nicht kommerziell)</small>
       </fieldset>
+      <details class="mehr" id="musik-liedtext">
+        <summary>Ich habe den Liedtext zum Einfügen</summary>
+        <textarea id="musik-eigener-text" rows="6" spellcheck="false" aria-label="Liedtext einfügen" placeholder="Strophen und Refrain, ein Absatz je Teil"></textarea>
+        <small>Dann stimmen die Wörter in der Partitur. Den Refrain brauchst du nur einmal, wenn er immer gleich ist.</small>
+      </details>
       <details class="mehr" id="musik-stimme">
         <summary>Ich habe die Gesangsstimme schon als eigene Datei <small id="musik-stimme-laden"></small></summary>
         <input type="file" id="musik-gesang" accept="audio/*" aria-label="Datei mit der Gesangsstimme wählen">
@@ -391,6 +396,7 @@
 <script src="script.js"></script>
 <script src="analyse.js"></script>
 <script src="melodie.js"></script>
+<script src="liedtext.js"></script>
 <script src="animation.js"></script>
 <script src="spieler.js"></script>
 <script src="erkenner.js"></script>

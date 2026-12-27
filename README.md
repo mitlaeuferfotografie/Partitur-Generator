@@ -33,7 +33,8 @@ kein Kreuz. Die Abspielleiste sitzt unten.
 - **Aus Musikdatei:** Tempo, Taktanfänge, Akkorde und wiederkehrende Teile werden
   aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
   Auch Liedtext und gesungene Melodie hört die App heraus, im Browser oder schneller mit dem
-  lokalen Server (siehe unten).
+  lokalen Server (siehe unten). Wer den Liedtext hat, fügt ihn im selben Dialog ein: Dann stimmen
+  die Wörter, die Aufnahme liefert nur noch die Zeiten. Ein gleichbleibender Refrain genügt einmal.
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
@@ -134,6 +135,14 @@ nur nicht kommerziell. Sie liegen nicht im Repo, der Browser lädt sie unveränd
 wenn der lokale Server den Gesang trennt. Lädt es nicht, entsteht die Melodie wie früher nur aus der
 Tonkurve, und die App sagt das.
 
+Jede gehörte oder eingefügte Silbe sucht sich eine Note (`liedtext.js`). Übrige Noten sind meist zerteilte
+Töne und beginnen in der Melodie-Zeile keinen neuen Ton. An drei Liedern mit gedruckten Noten sank die Zahl der
+überzähligen Töne damit von 75 auf rund 50, die richtigen Tonhöhen blieben etwa gleich (90, 63 und 92 statt 88, 65 und 93 %).
+Töne neben der Tonart zählen etwas weniger, denn halb Gesprochenes liegt oft einen Halbton daneben. Das hob ein
+viertes Lied von 60 auf 69 % (die drei ersten danach 88, 65 und 92 %). Ganz genau wird die Melodie dort nicht.
+Wechselt der Akkord in fast jedem Takt in der Mitte, verdoppelt die App das geschätzte Tempo (`halbSoSchnell`).
+Der eingefügte Text verbessert vor allem die Wörter, für den Rhythmus reicht der gehörte fast genauso.
+
 Verglichen wurde auch das größere Modell `large-v3-turbo` (574 MB, lokal): beim einen Lied 81 statt
 72 %, beim anderen fehlte eine halbe Strophe (70 statt 81 %), bei fast dreifacher Dauer. Es blieb darum bei „small“.
 
@@ -177,6 +186,7 @@ script.js                  Oberfläche, Kästchen-Eingabe, Tafel
 analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“ und „Mithören“
 rhythmus.js                Rhythmusvorschläge für Schlaginstrumente
+liedtext.js                Eingefügten Liedtext am Gehörten ausrichten, Silben auf Noten legen
 melodie.js                 Gesungene Tonhöhe verfolgen und in Noten umsetzen
 notenzeile.js              Notenbild (SVG): Melodie-Zeile und Druck in echten Noten
 klang.js                   Instrumentenklänge
