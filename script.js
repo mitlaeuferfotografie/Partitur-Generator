@@ -28,8 +28,11 @@
   let undo = [];
   let redo = [];
 
+  let fassung = 0; // zählt jede Änderung am Lied
+
   // Zeigt eine Änderung an, ohne sie schon in den Verlauf zu schreiben (z. B. beim Tippen).
   function zeigen() {
+    fassung += 1;
     const leer = !lied.bausteine.length;
     $("start").hidden = !leer;
     $("hauptmenue").hidden = leer && !bearbeiten; // die Startseite zeigt alle Wege als Karten
@@ -1194,7 +1197,7 @@
 
   // --- Start ------------------------------------------------------------------------------------------------
 
-  PG.App = { lied: function () { return lied; }, fertig: fertig, melden: melden, importOeffnen: importOeffnen, partitur: partitur };
+  PG.App = { lied: function () { return lied; }, stand: function () { return fassung; }, fertig: fertig, melden: melden, importOeffnen: importOeffnen, partitur: partitur };
   renderToene();
   renderEditor();
   zeigen();

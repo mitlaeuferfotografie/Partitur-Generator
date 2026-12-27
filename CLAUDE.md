@@ -44,6 +44,14 @@
 - Notenmodell GAME (Entscheidung der Lehrkraft vom 27.12.2026): kostenlos, aber nur nicht kommerziell
   (CC BY-NC-SA 4.0). Namensnennung im Dialog behalten, Modelldateien nicht ins Repo. SwiftF0 und Basic Pitch
   sind getestet und brachten nichts.
+- Trennmodell aus Ultimate Vocal Remover: Namensnennung im Dialog behalten (Entscheidung der Lehrkraft vom
+  27.12.2026). Eine eindeutige Lizenz des Modells fehlt. Widerspricht UVR, Trennung sofort ausbauen. Vor jedem
+  neuen Modell die Lizenz des Modells selbst klären, nicht nur die des Programms oder einer Kopie.
 - Melodie-Zeile: Die Gewichte in `melodie.js` sind an drei Liedern mit gedruckten Noten geprüft
-  (richtige Töne 89, 65 und 93 %, ohne GAME 84, 63 und 86 %). Vor Änderungen dort neu messen. Die Noten
+  (richtige Töne 88, 65 und 93 %, ohne GAME 84, 63 und 86 %). Vor Änderungen dort neu messen. Die Noten
   sind geschützt und gehören nicht ins Repo. Silben werden vor der Melodie gesetzt, sie geben ihr den Rhythmus.
+  Ohne Gewinn getestet: höhere Schwellen im Segmentierer, Ansätze nach Notenlänge gewichten, ähnliche Takte
+  innerhalb eines Abschnitts mitteln, Silben zählen. Beim Buchvergleich bleiben je nach Lied 6 bis 14 % Ansätze zu viel.
+- Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
+  etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
+  Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).

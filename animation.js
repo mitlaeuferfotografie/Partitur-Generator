@@ -598,6 +598,7 @@ window.PG = window.PG || {};
 
   function stueckBauen() {
     stueck = baueStueck(lied, $("anim-stimme").value);
+    gezeichnet = "";
     planen();
     const sprung = $("anim-sprung");
     sprung.replaceChildren(new Option("zu einem Abschnitt …", ""), new Option("Von vorn", 0));
@@ -792,6 +793,7 @@ window.PG = window.PG || {};
     geplantBis = bis;
   }
 
+  let gezeichnet = ""; // was zuletzt auf der Bühne stand; in der Pause wird nur bei Änderungen neu gezeichnet
   function schleife() {
     bild = requestAnimationFrame(schleife);
     const schlag = schlagJetzt();
@@ -801,13 +803,20 @@ window.PG = window.PG || {};
       const b = Math.round(leinwand.clientWidth * dichte), h = Math.round(leinwand.clientHeight * dichte);
       if (leinwand.width !== b || leinwand.height !== h) { leinwand.width = b; leinwand.height = h; }
     }
-    zeichne(stift, leinwand.width, leinwand.height, stueck, schlag, {
+    const opt = {
       stil: $("anim-stil").value, vorlauf: Number($("anim-vorlauf").value),
       rand: aufnahme || anim.quelle === "youtube" ? 0 : 60 * leinwand.width / leinwand.clientWidth // rechts oben sitzt das Schließkreuz
-    });
+    };
+    const bilder = stueck.bahnen.filter(function (b) { return b.bild && b.bild.complete; }).length;
+    const jetzt = [schlag, leinwand.width, leinwand.height, opt.stil, opt.vorlauf, opt.rand, bilder].join();
+    if (laeuft || aufnahme || jetzt !== gezeichnet) {
+      zeichne(stift, leinwand.width, leinwand.height, stueck, schlag, opt);
+      gezeichnet = jetzt;
+      if (document.activeElement !== $("anim-position")) $("anim-position").value = Math.max(0, schlag);
+    }
     if (laeuft && klang) klaengePlanen(plan.zeit(schlag));
-    if (document.activeElement !== $("anim-position")) $("anim-position").value = Math.max(0, schlag);
-    $("anim-spielen").textContent = laeuft ? "❚❚ Pause" : "▶ Start";
+    const knopf = laeuft ? "❚❚ Pause" : "▶ Start";
+    if ($("anim-spielen").textContent !== knopf) $("anim-spielen").textContent = knopf;
     if (laeuft && schlag > stueck.laenge + 2 && !tippen) {
       quelle.anhalten();
       if (aufnahme) aufnahme.stop();

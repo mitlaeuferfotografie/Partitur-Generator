@@ -123,6 +123,10 @@ die getrennte Stimme ist gleich (Korrelation 1,0000). Die Trennung allein auf de
 dauert dreieinhalb Liedlängen und wird darum nicht angeboten. Auf dem iPad ist nichts davon
 erprobt. Die Modellfassungen sind in `erkenner.js` festgeschrieben.
 
+Das Trennmodell stammt aus [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (UVR) von
+Anjok07, aufr33 und weiteren. UVR bittet Entwickler, die seine Modelle nutzen, um Namensnennung nach der MIT-Lizenz
+(steht im Dialog), nennt für dieses Modell aber keine eigene Lizenz (Stand 27.12.2026). Es liegt nicht im Repo.
+
 Das Notenmodell [GAME](https://github.com/openvpi/GAME) stammt von Team OpenVPI. Seine Dateien stehen unter
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de): Namensnennung (steht im Dialog),
 nur nicht kommerziell. Sie liegen nicht im Repo, der Browser lädt sie unverändert von der Kopie

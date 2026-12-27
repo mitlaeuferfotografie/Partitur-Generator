@@ -296,6 +296,7 @@ window.PG = window.PG || {};
 
   function dauerZeigen() {
     $("musik-nachweis").hidden = !(notenGehen && melodieGewollt());
+    $("musik-nachweis-trennen").hidden = !(trennWeg && $("musik-melodie").checked && !$("musik-gesang").files[0]);
     if (!textWeg && !trennWeg) {
       $("musik-dauer").textContent = warum;
       return;
@@ -458,7 +459,7 @@ window.PG = window.PG || {};
       }
     }
     try { await Promise.all(textWeg === "browser" ? [arbeiter()] : [arbeiter(), arbeiter(), arbeiter()]); } finally { ohr.schliessen(); }
-    return saeubern(funde.flat());
+    return schreibung(saeubern(funde.flat()), liedtitel());
   }
   async function serverHoeren(roh) {
     const antwort = await fetch("/api/text", { method: "POST", body: roh, signal: abbruch.signal });
@@ -467,6 +468,28 @@ window.PG = window.PG || {};
     return daten;
   }
   let abbruch = null;
+
+  function liedtitel() { return !datei ? "" : datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""); }
+
+  // Gesungen klingen lange E oft wie Ä, dann schreibt die Erkennung „Rägen“. Steht dasselbe Wort mit E
+  // im Titel oder deutlich öfter im Text, gilt diese Schreibweise. Umgekehrt genauso.
+  function schreibung(liste, titel) {
+    const rein = function (t) { return t.toLowerCase().replace(/[^a-zäöüß]/g, ""); }, gleich = function (t) { return t.replace(/ä/g, "e"); };
+    const zahl = {}, imTitel = titel.normalize("NFC").split(/[^A-Za-zÄÖÜäöüß]+/).map(rein).filter(function (t) { return t.length > 3; });
+    liste.forEach(function (w) { const t = rein(w.text); zahl[t] = (zahl[t] || 0) + 1; });
+    return liste.map(function (w) {
+      const t = rein(w.text);
+      let ziel = t;
+      imTitel.forEach(function (x) { // auch in Zusammensetzungen wie Regenschirm
+        const i = gleich(t).indexOf(gleich(x));
+        if (i >= 0) ziel = ziel.slice(0, i) + x + ziel.slice(i + x.length);
+      });
+      if (ziel === t) Object.keys(zahl).forEach(function (x) { if (gleich(x) === gleich(t) && zahl[x] >= 3 * zahl[t]) ziel = x; });
+      if (ziel === t) return w;
+      let i = 0; // nur die Buchstaben tauschen, Satzzeichen und Großschreibung bleiben
+      return { text: w.text.replace(/[a-zäöüß]/gi, function (b) { const n = ziel[i++]; return b === b.toLowerCase() ? n : n.toUpperCase(); }), zeit: w.zeit };
+    });
+  }
 
   // Entfernt Regieangaben wie [Musik] und doppelt gehörte Wörter an den Nahtstellen.
   function saeubern(liste) {
@@ -774,7 +797,7 @@ window.PG = window.PG || {};
       const zeiten = ergebnis.takte.slice(von, bis + 1).map(function (t) { return t.zeit; });
       const gesetzt = textGewollt() ? woerterMitSchlag() : null;
       PG.App.importOeffnen({
-        text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: !datei ? "" : datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
+        text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: liedtitel(),
         gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
         datei: datei, zeiten: zeiten, youtube: datei ? null : PG.Animation.youtubeId($("musik-link").value),
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })

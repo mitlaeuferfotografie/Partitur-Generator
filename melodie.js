@@ -61,10 +61,15 @@ window.PG = window.PG || {};
     return folgen(guete, pegel);
   }
 
+  // So laut ist der Gesang an seinen kräftigen Stellen.
+  function lautstaerke(pegel) {
+    return Array.from(pegel).sort(function (p, q) { return p - q; })[Math.floor(pegel.length * 0.9)] || 1;
+  }
+
   // Bester Weg durch alle Fenster. Der letzte Zustand bedeutet: hier singt niemand.
   function folgen(guete, pegel) {
     const n = guete.length, stumm = ZUSTAENDE;
-    const sortiert = Array.from(pegel).sort(function (p, q) { return p - q; }), laut = sortiert[Math.floor(n * 0.9)] || 1;
+    const laut = lautstaerke(pegel);
     let wert = new Float64Array(ZUSTAENDE + 1);
     const wege = [];
     guete.forEach(function (g, i) {
@@ -130,7 +135,8 @@ window.PG = window.PG || {};
   };
 
   // Was in jedem Achtel eines Durchgangs zu hören ist
-  function felderVon(v, zeiten, vonTakt, takte, vpt, stimmung, g) {
+  // still: Lautstärke, unter der niemand singt
+  function felderVon(v, zeiten, vonTakt, takte, vpt, stimmung, still, g) {
     const felder = [], proTakt = vpt * TEILUNG;
     for (let f = 0; f < takte * proTakt; f++) {
       const t = vonTakt + Math.floor(f / proTakt), dauer = zeiten[t + 1] - zeiten[t];
@@ -175,6 +181,7 @@ window.PG = window.PG || {};
         });
         feld.stille = feld.stille * (1 - g.ruhe) + Math.max(0, 1 - klang) * g.ruhe;
       }
+      feld.gesang = v.pegel.slice(a, z).some(function (p) { return p > still; });
       let lage = 0; // stärkster Ton, für die Oktavlage
       for (let k = 1; k < 128; k++) if (feld.toene[k] > feld.toene[lage]) lage = k;
       feld.lage = feld.stille < 0.5 ? lage : 0;
@@ -209,11 +216,12 @@ window.PG = window.PG || {};
     if (!gesungen.length) return null;
     const lagen = gesungen.map(function (d) { return oktaven(d.felder, proTakt); }), mitText = gesungen.filter(function (d) { return d.silben; });
     return gesungen[0].felder.map(function (nichts, f) {
-      const neu = { toene: new Float64Array(128), stille: 0, neu: 0, silbe: mitText.length ? 0 : -1 };
+      const neu = { toene: new Float64Array(128), stille: 0, neu: 0, gesang: 0, silbe: mitText.length ? 0 : -1 };
       gesungen.forEach(function (d, i) {
         const x = d.felder[f], o = lagen[i][f];
         neu.stille += x.stille / gesungen.length;
         neu.neu += x.neu / gesungen.length;
+        if (x.gesang) neu.gesang += 1 / gesungen.length;
         for (let k = 30; k < 100; k++) if (x.toene[k]) neu.toene[k + o] += x.toene[k] / gesungen.length;
         if (d.silben && d.silben.has(f)) neu.silbe += 1 / mitText.length;
       });
@@ -255,7 +263,8 @@ window.PG = window.PG || {};
           const q = w - (j === k ? 0 : !ton ? g.wechsel : (stufen[j] ? g.wechsel + g.weite * Math.abs(stufen[j] - ton) : g.wechsel) - einsatz);
           if (q > p) { p = q; weg[k] = j; }
         });
-        if (!ton) return p + f.stille * g.stille - (f.silbe > 0 ? g.stilleBeiSilbe * f.silbe : 0);
+        // Singt nur einer von drei Durchgängen (etwa der Chor am Schluss), bleibt die Stelle eine Pause.
+        if (!ton) return p + f.stille * g.stille + (f.gesang < 0.45 ? 0.3 : 0) - (f.silbe > 0 ? g.stilleBeiSilbe * f.silbe : 0);
         const klingt = f.toene[ton] + 0.2 * (f.toene[ton - 1] + f.toene[ton + 1]);
         return p + klingt - g.fremd * (1 - nah[t][ton % 12]) + ((akkorde[t] || []).includes(ton % 12) ? g.akkord : 0);
       });
@@ -295,11 +304,11 @@ window.PG = window.PG || {};
   // v: aus verlauf(), dazu v.noten, wenn das Modell gerechnet hat. Sitzen die Silben schon, geben sie
   // vor, wo ein Ton beginnt. Ergebnis: Anteil der Schläge mit einem Ton (0 = keine Stimme gefunden).
   function eintragen(lied, v, zeiten, transponieren) {
-    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), proTakt = vpt * TEILUNG, stimmung = verstimmung(v), durchgaenge = new Map(), g = v.noten ? MIT_MODELL : OHNE_MODELL;
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), proTakt = vpt * TEILUNG, stimmung = verstimmung(v), still = 0.1 * lautstaerke(v.pegel), durchgaenge = new Map(), g = v.noten ? MIT_MODELL : OHNE_MODELL;
     let takt = 0;
     M.zeitachse(lied).forEach(function (e) {
       if (e.istAuftakt) return;
-      const takte = e.baustein.laengeTakte, felder = takt + takte < zeiten.length ? felderVon(v, zeiten, takt, takte, vpt, stimmung, g) : null, text = e.baustein.texte[e.textIndex];
+      const takte = e.baustein.laengeTakte, felder = takt + takte < zeiten.length ? felderVon(v, zeiten, takt, takte, vpt, stimmung, still, g) : null, text = e.baustein.texte[e.textIndex];
       const silben = text && text.silben.length ? new Set(text.silben.map(function (s) { return Math.round(s.position * TEILUNG); })) : null;
       if (felder) durchgaenge.set(e.baustein, (durchgaenge.get(e.baustein) || []).concat([{ felder: felder, silben: silben }]));
       takt += takte;

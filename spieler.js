@@ -48,8 +48,11 @@ window.PG = window.PG || {};
     uhr = original ? function () { return glatt(waechter, 1); } : quelle.zeit;
   }
 
+  let gebaut = { stand: -1, stueck: null }; // die Töne des Lieds, neu gesammelt nur nach einer Änderung
   function lage() {
-    const lied = PG.App.lied(), stueck = A.baueStueck(lied, ""), a = lied.animation;
+    const lied = PG.App.lied(), a = lied.animation;
+    if (gebaut.stand !== PG.App.stand()) gebaut = { stand: PG.App.stand(), stueck: A.baueStueck(lied, "") };
+    const stueck = gebaut.stueck;
     const sync = original ? a : { bpm: a.bpm, start: stueck.auftakt * 60 / a.bpm, anker: null };
     return { lied: lied, stueck: stueck, plan: A.zeitplan(sync, stueck.vpt, stueck.auftakt) };
   }
@@ -73,7 +76,7 @@ window.PG = window.PG || {};
     if (original) quelle.lautstaerke(Math.min(1, 2 * (1 - x)));
   }
 
-  // Änderungen an der Partitur wirken sofort, weil jedes Mal der aktuelle Stand gelesen wird.
+  // Änderungen an der Partitur wirken sofort, siehe lage().
   function planen() {
     if (!quelle || !klingt()) return;
     const l = lage(), k = PG.Klang.werk(), ziel = { ctx: k.ctx, toene: gruppe };
@@ -98,9 +101,10 @@ window.PG = window.PG || {};
     const l = lage(), latenz = quelle.laeuft() ? PG.Klang.werk().ctx.outputLatency || 0 : 0;
     const schlag = l.plan.schlag(uhr() - latenz), nr = l.stueck.takte.filter(function (t) { return t <= schlag + 1e-6; }).length;
     PG.Render.markiere(PG.App.partitur, l.lied, schlag);
-    $("spieler-position").max = l.stueck.laenge - 1;
-    if (!schieben) $("spieler-position").value = Math.max(0, schlag);
-    $("spieler-takt").textContent = "Takt " + Math.max(1, nr) + " von " + l.stueck.takte.length;
+    const text = "Takt " + Math.max(1, nr) + " von " + l.stueck.takte.length, regler = $("spieler-position"), ziel = String(Math.max(0, Math.round(schlag)));
+    if (regler.max !== String(l.stueck.laenge - 1)) regler.max = l.stueck.laenge - 1;
+    if (!schieben && regler.value !== ziel) regler.value = ziel;
+    if ($("spieler-takt").textContent !== text) $("spieler-takt").textContent = text;
     knoepfe();
   }
   function knoepfe() {

@@ -146,7 +146,7 @@ window.PG = window.PG || {};
     e.style.gridTemplateColumns = "var(--klammer) var(--instrument) repeat(" + system.spalten + ", minmax(0, 1fr))";
     const markenHoehe = system.takte.some(function (t) { return t.erster || t.wdhEnde && t.gruppe.mal; }) ? "var(--marken)" : ".4cqw";
     e.style.gridTemplateRows = [markenHoehe].concat(mitNoten ? [opt.noten.hoehe / 10 + "cqw"] : [],
-      Array(textzeilen).fill("var(--text)"), stimmen.map(function (s, i) { return opt.echteNoten ? opt.staebe[i].hoehe / 10 + "cqw" : "calc(var(--stimme) * " + zeilenhoehe(lied, s) + ")"; }), "var(--nummern)").join(" ");
+      Array(textzeilen).fill("var(--text)"), stimmen.map(function (s, i) { return opt.echteNoten ? opt.staebe[i].hoehe / 10 + "cqw" : "calc(var(--stimme) * " + opt.hoehen[i] + ")"; }), "var(--nummern)").join(" ");
 
     if (stimmen.length) e.appendChild(setze(el("div", "klammer"), 1, 1, ersteStimme, stimmen.length));
 
@@ -231,9 +231,9 @@ window.PG = window.PG || {};
   }
 
   // Viele Stimmen werden flacher gezeichnet, damit eine Zeile der Partitur noch ganz auf die Tafel passt.
-  function stimmenhoehe(lied, stimmen, textzeilen) {
+  function stimmenhoehe(hoehen, textzeilen) {
     const platz = 40 - 2.5 * Math.max(0, textzeilen - 1); // cqw bei Bildformat 16:9, neben Titel, Marken und Text
-    const summe = stimmen.reduce(function (n, s) { return n + zeilenhoehe(lied, s); }, 0);
+    const summe = hoehen.reduce(function (n, h) { return n + h; }, 0);
     return Math.min(4.7, platz / summe).toFixed(2) + "cqw";
   }
 
@@ -394,16 +394,54 @@ window.PG = window.PG || {};
     const textzeilen = Math.max.apply(null, [0].concat(systeme.map(function (s) {
       return Math.max.apply(null, s.takte.map(function (t) { return t.gruppe.texte.length; }));
     })));
-    container.style.setProperty("--stimme", stimmenhoehe(lied, stimmen, textzeilen));
+    opt.hoehen = stimmen.map(function (s) { return zeilenhoehe(lied, s); });
+    container.style.setProperty("--stimme", stimmenhoehe(opt.hoehen, textzeilen));
     container.classList.toggle("grau", !!opt.grau);
     container.classList.toggle("noten-blatt", druck);
-    container.replaceChildren(kopf);
-    systeme.forEach(function (s, i) {
-      s.element = zeichneSystem(lied, s, stimmen, opt, i === 0, i === systeme.length - 1);
-      container.appendChild(s.element);
+    // Unveränderte Systeme bleiben stehen. Das spart beim Bearbeiten langer Lieder fast die ganze Arbeit.
+    if (container.contains(marke)) markierungWeg(container);
+    const vorrat = new Map(), allgemein = druck ? null : JSON.stringify([Object.assign({}, lied, { titel: 0, bausteine: 0, auftaktBaustein: 0, ablauf: 0, animation: 0 }),
+      stimmen, Object.assign({}, opt, { zusatz: 0 })]);
+    (gezeichnet.get(container) || []).forEach(function (s) {
+      // Beim Tippen, Ziehen oder Auswählen wurde hier von Hand etwas verändert.
+      if (s.inhalt && !s.element.querySelector(".gemalt, .gezogen, .gewaehlt")) vorrat.set(s.inhalt, s.element);
     });
+    systeme.forEach(function (s, i) {
+      const erstes = i === 0, letztes = i === systeme.length - 1;
+      s.inhalt = druck ? null : allgemein + JSON.stringify([erstes, letztes, s.spalten]) + inhaltVon(s, stimmen);
+      s.element = vorrat.get(s.inhalt);
+      vorrat.delete(s.inhalt);
+      if (s.element) s.element.hidden = false;
+      else s.element = zeichneSystem(lied, s, stimmen, opt, erstes, letztes);
+    });
+    einsetzen(container, [kopf].concat(systeme.map(function (s) { return s.element; })));
     gezeichnet.set(container, systeme);
     passeTextAn(container);
+  }
+
+  // Alles aus den Abschnitten, was in diesem System zu sehen ist. Ist es gleich geblieben, sieht das
+  // System gleich aus. Wer in zeichneSystem etwas Neues aus dem Lied liest, muss es hier ergänzen.
+  function inhaltVon(system, stimmen) {
+    return JSON.stringify([system.takte.map(function (t) {
+      return Object.assign({}, t, { gruppe: [t.gruppe.baustein.id, t.gruppe.name, t.gruppe.mal, t.gruppe.texte] });
+    }), baueStuecke(system).map(function (st) {
+      const b = st.gruppe.baustein, hier = function (von, bis) { return von < st.ende && bis > st.start; };
+      return [b.istAuftakt, b.laengeViertel, stimmen.map(function (s) {
+        const zellen = b.zellen[s.id];
+        return [zellen.slice(st.start, st.ende), M.klingtNach(s) && M.bloecke(zellen).filter(function (x) { return hier(x.start, x.ende); })
+          .map(function (x) { return [x, zellen[x.start]]; })];
+      }), st.gruppe.texte.map(function (nr) {
+        const text = b.texte[nr];
+        return [text.label, text.silben.map(function (s, i) { return s.position >= st.start && s.position < st.ende ? [i, s] : 0; }).filter(Boolean)];
+      }), (b.melodie || []).map(function (n, nr) { return hier(n.start, n.start + n.dauer) ? [nr, n] : 0; }).filter(Boolean)];
+    })]);
+  }
+
+  // Wie replaceChildren, aber was schon an seinem Platz steht, bleibt unberührt.
+  function einsetzen(container, neu) {
+    const bleibt = new Set(neu);
+    Array.from(container.childNodes).forEach(function (e) { if (!bleibt.has(e)) e.remove(); });
+    neu.forEach(function (e, i) { if (container.childNodes[i] !== e) container.insertBefore(e, container.childNodes[i] || null); });
   }
 
   // --- Markierung beim Abspielen ------------------------------------------------
@@ -411,6 +449,13 @@ window.PG = window.PG || {};
   const gezeichnet = new WeakMap(); // Blatt -> Systeme
   const marke = el("div", "laufmarke");
   let markiert = null; // System, in dem die Markierung steht
+  let zuletzt = null; // { system, takt, i, noten }: solange der Schlag derselbe ist, ändern sich nur die Noten
+
+  function markierungWeg(container) {
+    container.querySelectorAll(".note.klingt").forEach(function (n) { n.classList.remove("klingt"); });
+    marke.remove();
+    zuletzt = null;
+  }
 
   // Hebt den Schlag hervor, der gerade klingt; schlag zählt über das ganze Lied, null räumt auf.
   // Kompakte Ansicht: Beim Wiederholen springt die Markierung in denselben Abschnitt zurück.
@@ -429,18 +474,25 @@ window.PG = window.PG || {};
       takt = s.takte.find(function (t) { return t.gruppe.stellen.includes(stelle) && i >= t.start && i < t.ende; });
       return takt;
     });
-    container.querySelectorAll(".note.klingt").forEach(function (n) { n.classList.remove("klingt"); });
     if (!system) {
-      marke.remove();
+      if (zuletzt || markiert) markierungWeg(container);
       markiert = null;
       return;
     }
+    if (!zuletzt || zuletzt.system !== system || zuletzt.takt !== takt || zuletzt.i !== i) markeSetzen(container, system, takt, i);
+    zuletzt.noten.forEach(function (n) {
+      const an = rest >= n.von && rest < n.bis;
+      if (an !== n.an) { n.an = an; n.e.classList.toggle("klingt", an); }
+    });
+  }
+
+  function markeSetzen(container, system, takt, i) {
+    container.querySelectorAll(".note.klingt").forEach(function (n) { n.classList.remove("klingt"); });
     const zeilen = getComputedStyle(system.element).gridTemplateRows.split(" ").length;
     setze(marke, ERSTE_SPALTE + takt.spalte + i - takt.start, 1, 2, zeilen - 2);
     if (marke.parentElement !== system.element) system.element.appendChild(marke);
-    system.element.querySelectorAll('.note[data-baustein="' + CSS.escape(takt.gruppe.baustein.id) + '"]').forEach(function (n) {
-      if (rest >= n.dataset.von && rest < n.dataset.bis) n.classList.add("klingt");
-    });
+    const noten = system.element.querySelectorAll('.note[data-baustein="' + CSS.escape(takt.gruppe.baustein.id) + '"]');
+    zuletzt = { system: system, takt: takt, i: i, noten: Array.from(noten, function (n) { return { e: n, von: +n.dataset.von, bis: +n.dataset.bis, an: false }; }) };
     if (markiert === system) return;
     markiert = system;
     const r = system.element.getBoundingClientRect();

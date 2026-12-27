@@ -439,3 +439,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .note.klingt { color: #c2410c; }
 .note.gewaehlt { color: #b91c1c; }
 .bearbeiten .notenzeile .note, .bearbeiten .notenflaeche { cursor: pointer; }
+
+/* Namensnennungen der Modelle, je auf eigener Zeile */
+#musik-nachweis:not([hidden]), #musik-nachweis-trennen:not([hidden]) { display: block; margin-top: .35rem; }
