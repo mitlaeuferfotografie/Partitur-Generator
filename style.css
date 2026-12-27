@@ -173,6 +173,10 @@ button.instrument:hover { background: var(--flaeche); }
   border-radius: .5cqw; font-size: 2cqw; font-weight: 700;
 }
 .grau .ton { border: .3cqw solid #000; font-size: 2.5cqw; }
+/* Mehrere Töne zugleich: der tiefste unten, wie in Noten */
+.tonstapel { position: absolute; inset: .3cqw; display: flex; flex-direction: column-reverse; border-radius: .5cqw; overflow: hidden; }
+.tonstapel .ton { position: static; flex: 1; min-height: 0; border-radius: 0; font-size: 1.75cqw; line-height: 1; }
+.grau .tonstapel .ton { border-width: .12cqw; }
 
 .taktstrich { justify-self: start; width: .22cqw; margin-left: -.11cqw; background: var(--tinte); z-index: 2; pointer-events: none; }
 .taktstrich.am-ende { justify-self: end; margin: 0 -.11cqw 0 0; }
@@ -192,6 +196,9 @@ button.instrument:hover { background: var(--flaeche); }
 }
 .block .zeichen-welle { width: 100%; height: 100%; }
 .block .zeichen-welle path { vector-effect: non-scaling-stroke; stroke-width: .3cqw; }
+.block.mit-ton { padding: 0 .3cqw 0 0; margin: .3cqw; }
+.blockton { position: relative; flex: 0 0 auto; align-self: stretch; }
+.blockton .ton, .blockton .tonstapel { inset: 0; }
 .nachklang { flex: 1; height: .28cqw; background: var(--tinte); }
 .block.kommt-von-links { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; padding-left: 0; }
 .block.geht-weiter { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 0; }
@@ -228,6 +235,7 @@ button.instrument:hover { background: var(--flaeche); }
 .akkorde-bausteine { max-height: 56vh; overflow-y: auto; padding-right: 6px; }
 .akkorde-bausteine textarea { font-family: ui-monospace, Consolas, monospace; font-size: 15px; line-height: 1.5; resize: vertical; }
 .warnung { color: #b42318; }
+.akkorde-stimme { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 .akkorde-reihe { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin-top: 6px; }
 
 /* --- Tafel --- */

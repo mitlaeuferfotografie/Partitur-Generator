@@ -58,11 +58,12 @@ window.PG = window.PG || {};
       });
     });
     if (folge.length) return tonartAus(folge);
-    // Ohne Akkorde zählen die Töne der ersten Boomwhacker-Stimme als Grundtöne.
-    const s = lied.stimmen.find(M.istBoomwhacker);
+    // Ohne Akkorde zählen die Töne der ersten Tonstimme als Grundtöne.
+    const s = lied.stimmen.find(M.hatToene);
     if (s) M.zeitachse(lied).forEach(function (e) {
       e.baustein.zellen[s.id].forEach(function (z) {
-        if (z.anschlag) folge.push({ grund: PG.NOTENREIHE.indexOf(z.anschlag) % 12, art: null, gewicht: 1 });
+        const toene = M.toeneVon(z);
+        if (toene.length) folge.push({ grund: PG.NOTENREIHE.indexOf(toene[0]) % 12, art: null, gewicht: 1 });
       });
     });
     return tonartAus(folge);
@@ -152,17 +153,17 @@ window.PG = window.PG || {};
     return bester;
   }
 
-  // Akkorde eines Bausteins je Schlag. Wurde die erste Boomwhacker-Stimme danach von
+  // Akkorde eines Bausteins je Schlag. Wurde die erste Tonstimme danach von
   // Hand geändert, gilt für diese Schläge der aus den Tönen erratene Akkord.
   function akkordeVon(lied, b, tonart) {
-    const stimmen = lied.stimmen.filter(PG.Model.istBoomwhacker);
+    const stimmen = lied.stimmen.filter(PG.Model.hatToene);
     const fest = gespeichert(lied, b);
     let erraten = null;
     const ergebnis = [];
     for (let i = 0; i < b.laengeViertel; i++) {
-      const toene = stimmen.map(function (s) { return b.zellen[s.id][i].anschlag; }).filter(Boolean)
+      const toene = stimmen.flatMap(function (s) { return PG.Model.toeneVon(b.zellen[s.id][i]); })
         .map(function (t) { return PG.NOTENREIHE.indexOf(t) % 12; });
-      const erster = stimmen.length && b.zellen[stimmen[0].id][i].anschlag ? toene[0] : null;
+      const erster = stimmen.length && PG.Model.toeneVon(b.zellen[stimmen[0].id][i]).length ? toene[0] : null;
       const da = fest[i];
       const kennt = function (a, ton) { return a.toene.some(function (t) { return (a.grund + t) % 12 === ton; }); };
       if (da && erster !== null && kennt(da, erster)) erraten = null;
@@ -204,23 +205,25 @@ window.PG = window.PG || {};
 
   // --- Stimmen aus Akkorden -------------------------------------------------------------
 
-  const ROLLEN = ["Grundton", "Terz", "Quinte"];
+  const ROLLEN = ["Grundton", "Terz", "Quinte", "Grundton + Quinte", "ganzer Akkord"];
+  const AKKORDTOENE = [[0], [1], [2], [0, 2], [0, 1, 2]]; // je Rolle: welche Töne des Dreiklangs
 
   const RHYTHMUS = {
     eins: function (schlag) { return schlag === 0; },
     halbe: function (schlag, vpt) { return schlag === 0 || (vpt === 4 && schlag === 2); },
     alle: function () { return true; },
     wechsel: function (schlag, vpt, rolle) {
-      if (rolle === 0) return schlag === 0 || (vpt === 4 && schlag === 2);
+      if (rolle === 0 || rolle === 3) return schlag === 0 || (vpt === 4 && schlag === 2);
       return vpt === 4 ? schlag % 2 === 1 : schlag > 0;
     }
   };
 
-  // Ändert das Lied. wahl: { akkorde: { bausteinId: [Takttexte] }, rollen: [je Platz 0|1|2 oder null],
+  // Ändert das Lied. wahl: { akkorde: { bausteinId: [Takttexte] }, rollen: [je Platz Index in ROLLEN oder null],
+  // instrumente: [je Platz Instrument einer neuen Stimme],
   // rhythmus: "bisher" oder ein Schlüssel aus RHYTHMUS }. Bausteine ohne Akkorde bleiben unberührt.
   function stimmenSetzen(lied, wahl) {
     const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), tonart = tonartVon(lied);
-    const erste = lied.stimmen.find(M.istBoomwhacker);
+    const erste = lied.stimmen.find(M.hatToene);
     const hatte = new Set(lied.stimmen.filter(function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); })
       .map(function (s) { return s.id; }));
     // Der Rhythmus der ersten Stimme wird vorab gemerkt, sie kann selbst neu gesetzt werden.
@@ -231,11 +234,11 @@ window.PG = window.PG || {};
       if (rolle === null) return;
       let s = lied.stimmen[platz];
       if (!s) {
-        s = M.neueStimme("boomwhacker");
+        s = M.neueStimme((wahl.instrumente || [])[platz] || "boomwhacker");
         lied.stimmen.push(s);
         M.syncZellen(lied);
       }
-      if (s.name === PG.instrumentById(s.instrument).name || ROLLEN.includes(s.name)) s.name = ROLLEN[rolle];
+      if (M.istBoomwhacker(s) && (s.name === PG.instrumentById(s.instrument).name || ROLLEN.includes(s.name))) s.name = ROLLEN[rolle];
       lied.bausteine.forEach(function (b) {
         const takte = wahl.akkorde[b.id];
         if (!takte || !takte.length) return;
@@ -243,13 +246,18 @@ window.PG = window.PG || {};
         const eigener = hatte.has(s.id) ? zellen.map(function (z) { return !!z.anschlag; }) : vorbild[b.id];
         const bisher = wahl.rhythmus === "bisher" && eigener.some(Boolean);
         const spielt = RHYTHMUS[wahl.rhythmus] || RHYTHMUS.eins;
+        const haelt = M.klingtNach(s);
+        let klingt = null; // bei Schwebeklang: der Akkord, der noch nachklingt
         zellen.forEach(function (z, i) {
           const a = akkorde[i];
           // Ein neuer Akkord mitten im Takt braucht einen Anschlag, außer beim Wechselspiel.
           const neu = i % vpt > 0 && !gleich(a, akkorde[i - 1]) && wahl.rhythmus !== "wechsel";
           const an = bisher ? eigener[i] : spielt(i % vpt, vpt, rolle) || neu;
-          z.anschlag = a && an ? PG.NOTENREIHE[(a.grund + a.toene[rolle]) % 12] : null;
-          z.stopp = false;
+          z.anschlag = a && an ? AKKORDTOENE[rolle].map(function (t) { return PG.NOTENREIHE[(a.grund + a.toene[t]) % 12]; }).join("+") : null;
+          // Wechselt der Akkord ohne neuen Anschlag, muss der alte Klang abgedämpft werden.
+          z.stopp = haelt && !z.anschlag && !!klingt && !gleich(klingt, a);
+          if (z.anschlag) klingt = a;
+          else if (z.stopp) klingt = null;
         });
       });
     });

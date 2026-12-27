@@ -25,8 +25,9 @@
     partitur.parentElement.hidden = leer;
     ["btn-speichern", "btn-drucken", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
     if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: bearbeiten });
-    const hatBoomwhacker = lied.stimmen.some(M.istBoomwhacker);
-    $("toene").hidden = $("btn-halbtoene").hidden = $("btn-akkorde").hidden = !hatBoomwhacker;
+    const mitToenen = lied.stimmen.some(M.hatToene);
+    $("toene").hidden = $("btn-halbtoene").hidden = !mitToenen;
+    $("btn-akkorde").disabled = !mitToenen && lied.stimmen.length >= PG.MAX_STIMMEN;
     renderToene();
     M.autosave(JSON.stringify(lied));
   }
@@ -130,7 +131,15 @@
 
   function auswahl(optionen, wert, name, fokus, beiAenderung) {
     const s = el("select");
-    optionen.forEach(function (o) { s.add(new Option(o[1], o[0])); });
+    const gruppen = {}; // dritter Eintrag: Überschrift, unter der die Option steht
+    optionen.forEach(function (o) {
+      if (o[2] && !gruppen[o[2]]) {
+        gruppen[o[2]] = el("optgroup");
+        gruppen[o[2]].label = o[2];
+        s.appendChild(gruppen[o[2]]);
+      }
+      (gruppen[o[2]] || s).appendChild(new Option(o[1], o[0]));
+    });
     s.value = wert;
     s.setAttribute("aria-label", name);
     s.dataset.fokus = fokus;
@@ -178,7 +187,7 @@
     const bild = el("img");
     bild.src = "assets/instrumente/" + PG.instrumentById(s.instrument).symbol;
     bild.alt = "";
-    const instrument = auswahl(PG.INSTRUMENTE.map(function (i) { return [i.id, i.name]; }), s.instrument, "Instrument", "instr-" + s.id,
+    const instrument = auswahl(PG.INSTRUMENTE.map(function (i) { return [i.id, i.name, i.melodisch ? "Mit Tönen" : "Rhythmus"]; }), s.instrument, "Instrument", "instr-" + s.id,
       function (wert) { M.instrumentSetzen(lied, s, wert); });
     const weg = knopf("✕", "Stimme entfernen", function () {
       M.stimmeEntfernen(lied, s.id);
@@ -352,7 +361,7 @@
   function benutzteToene() {
     const benutzt = new Set();
     lied.bausteine.concat(lied.auftaktBaustein || []).forEach(function (b) {
-      lied.stimmen.filter(M.istBoomwhacker).forEach(function (s) { b.zellen[s.id].forEach(function (z) { if (z.anschlag) benutzt.add(z.anschlag); }); });
+      lied.stimmen.forEach(function (s) { b.zellen[s.id].forEach(function (z) { M.toeneVon(z).forEach(function (t) { benutzt.add(t); }); }); });
     });
     return benutzt;
   }
@@ -394,10 +403,10 @@
     const z = ziel.zellen[ziel.index];
     const leer = { anschlag: null, stopp: false };
     if (radieren) return leer;
-    if (M.istBoomwhacker(ziel.stimme)) return z.anschlag === ton ? leer : { anschlag: ton, stopp: false };
-    if (!M.klingtNach(ziel.stimme)) return { anschlag: !z.anschlag, stopp: false };
+    const wert = M.hatToene(ziel.stimme) ? ton : true;
+    if (!M.klingtNach(ziel.stimme)) return z.anschlag === wert ? leer : { anschlag: wert, stopp: false };
     if (z.stopp) return leer;
-    if (!z.anschlag) return { anschlag: true, stopp: false };
+    if (z.anschlag !== wert) return { anschlag: wert, stopp: false };
     // Zweiter Tipp: Stopp, aber nur wenn davor etwas klingt, das man abdämpfen kann.
     const davor = M.bloecke(ziel.zellen).some(function (b) { return b.ende === ziel.index && !b.gedaempft; });
     return davor ? { anschlag: false, stopp: true } : leer;
@@ -490,13 +499,13 @@
       4: [["Schlag 1", [0]], ["Schlag 1 + 3", [0, 2]], ["Schlag 2 + 4", [1, 3]]]
     }[vpt].concat([["Jeder Schlag", [0, 1, 2, 3]]]);
     const kasten = $("muster");
-    const titel = b.name + ": " + s.name + (M.istBoomwhacker(s) ? " mit Ton " + PG.Harmonie.tonname(ton, PG.Harmonie.tonartVon(lied)) : "");
+    const titel = b.name + ": " + s.name + (M.hatToene(s) ? " mit Ton " + PG.Harmonie.tonname(ton, PG.Harmonie.tonartVon(lied)) : "");
     const reihe = el("div", "knopfreihe");
     function wahl(text, aktion) {
       reihe.appendChild(knopf(text, text, function () { aktion(); kasten.hidden = true; fertig(); }));
     }
     muster.forEach(function (m) {
-      wahl(m[0], function () { M.musterSetzen(lied, b, s.id, m[1], M.istBoomwhacker(s) ? ton : true); });
+      wahl(m[0], function () { M.musterSetzen(lied, b, s.id, m[1], M.hatToene(s) ? ton : true); });
     });
     wahl("Ersten Takt überall wiederholen", function () { M.ersterTaktAufAlle(lied, b, s.id); });
     wahl("Leeren", function () { M.musterSetzen(lied, b, s.id, [], null); });
@@ -618,26 +627,44 @@
       return e;
     }));
 
-    // Volle Boomwhacker-Stimmen bleiben zunächst, leere und neue bekommen die fehlenden Akkordtöne.
+    // Volle Stimmen bleiben zunächst, leere und neue bekommen die fehlenden Akkordtöne.
     const gefuellt = function (s) { return lied.bausteine.some(function (b) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); }); };
     const vergeben = new Set(lied.stimmen.filter(gefuellt).map(function (s) { return H.ROLLEN.indexOf(s.name); }));
-    const erste = lied.stimmen.find(M.istBoomwhacker);
+    const erste = lied.stimmen.find(M.hatToene);
     if (erste && gefuellt(erste) && !H.ROLLEN.includes(erste.name)) vergeben.add(0); // meist die Grundtöne
     const reihen = [];
     for (let platz = 0; platz < PG.MAX_STIMMEN; platz++) {
       const s = lied.stimmen[platz];
       const wahl = el("select");
       wahl.dataset.platz = platz;
-      const bleibt = !!s && (gefuellt(s) || !M.istBoomwhacker(s));
+      wahl.setAttribute("aria-label", "Töne der " + (platz + 1) + ". Stimme");
       wahl.add(new Option(s ? "bleibt so" : "keine", ""));
       H.ROLLEN.forEach(function (name, i) { wahl.add(new Option(name, i)); });
-      if (s && !M.istBoomwhacker(s)) wahl.disabled = true;
-      if (!bleibt) {
+      if (s && !M.hatToene(s)) wahl.disabled = true;
+      if (!s || (M.hatToene(s) && !gefuellt(s))) {
         const rolle = [0, 1, 2].find(function (r) { return !vergeben.has(r); });
         if (rolle !== undefined) { wahl.value = rolle; vergeben.add(rolle); }
       }
-      const e = el("label", "feld", s ? (platz + 1) + ". " + s.name : (platz + 1) + ". neue Stimme");
-      e.appendChild(wahl);
+      const e = el("div", "akkorde-stimme");
+      const links = el("label", "feld", (platz + 1) + ". " + (s ? "Stimme" : "neue Stimme"));
+      const instrument = el("select");
+      instrument.dataset.instrument = platz;
+      if (s) {
+        instrument.add(new Option(s.name, s.instrument));
+        instrument.disabled = true;
+      } else {
+        PG.INSTRUMENTE.filter(function (i) { return i.melodisch; }).forEach(function (i) { instrument.add(new Option(i.name, i.id)); });
+        // Übliche Aufgabe des Instruments vorschlagen: Bass spielt Grundtöne, Keyboard ganze Akkorde.
+        instrument.addEventListener("input", function () {
+          const rolle = { klangstaebe_holz: 0, keyboard: 4 }[instrument.value];
+          if (rolle !== undefined) wahl.value = rolle;
+          else if (wahl.value === "") wahl.value = 1;
+        });
+      }
+      links.appendChild(instrument);
+      const rechts = el("div", "feld");
+      rechts.appendChild(wahl);
+      e.append(links, rechts);
       reihen.push(e);
     }
     $("akkorde-stimmen").replaceChildren.apply($("akkorde-stimmen"), reihen);
@@ -661,12 +688,12 @@
       if (text) stimmt = false;
       akkorde[b.id] = gelesen.takte;
     });
-    const rollen = Array.from(stimmenDialog.querySelectorAll("[data-platz]")).map(function (w) { return w.value === "" ? null : Number(w.value); });
-    // Eine Lücke gibt es nicht: Wählt man Platz 2 ab und 3 an, rückt die neue Stimme auf.
-    const neue = rollen.slice(kopie.stimmen.length).filter(function (r) { return r !== null; });
-    const alle = rollen.slice(0, kopie.stimmen.length).concat(neue);
-    const etwas = alle.some(function (r) { return r !== null; }) && Object.values(akkorde).some(function (t) { return t.length; });
-    if (stimmt) PG.Harmonie.stimmenSetzen(kopie, { akkorde: akkorde, rollen: alle, rhythmus: $("akkorde-rhythmus").value });
+    const plaetze = Array.from(stimmenDialog.querySelectorAll("[data-platz]")).map(function (w, i) {
+      return { rolle: w.value === "" ? null : Number(w.value), instrument: stimmenDialog.querySelector('[data-instrument="' + i + '"]').value };
+    }).filter(function (p, i) { return i < kopie.stimmen.length || p.rolle !== null; }); // abgewählte neue Stimmen lassen keine Lücke
+    const rollen = plaetze.map(function (p) { return p.rolle; });
+    const etwas = rollen.some(function (r) { return r !== null; }) && Object.values(akkorde).some(function (t) { return t.length; });
+    if (stimmt) PG.Harmonie.stimmenSetzen(kopie, { akkorde: akkorde, rollen: rollen, instrumente: plaetze.map(function (p) { return p.instrument; }), rhythmus: $("akkorde-rhythmus").value });
     return { lied: kopie, gueltig: stimmt && etwas };
   }
 
@@ -676,10 +703,10 @@
     kasten.replaceChildren();
     if (!e.gueltig) return;
     const tonart = PG.Harmonie.tonartVon(e.lied);
-    kasten.appendChild(el("strong", null, "Diese Boomwhackers braucht jede Stimme:"));
-    e.lied.stimmen.filter(M.istBoomwhacker).forEach(function (s) {
+    kasten.appendChild(el("strong", null, "Diese Töne braucht jede Stimme:"));
+    e.lied.stimmen.filter(M.hatToene).forEach(function (s) {
       const benutzt = new Set();
-      e.lied.bausteine.forEach(function (b) { b.zellen[s.id].forEach(function (z) { if (z.anschlag) benutzt.add(z.anschlag); }); });
+      e.lied.bausteine.forEach(function (b) { b.zellen[s.id].forEach(function (z) { M.toeneVon(z).forEach(function (t) { benutzt.add(t); }); }); });
       const reihe = el("div", "akkorde-reihe");
       reihe.append(el("span", null, s.name), tonliste(PG.NOTENREIHE.filter(function (t) { return benutzt.has(t); }), tonart));
       kasten.appendChild(reihe);

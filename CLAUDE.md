@@ -6,9 +6,10 @@
   `../Spiel-mit-Partitur/Konzeptnotiz_Spiel-mit-Partitur_fuer_Code.md`
   (Abschnitte 1–9 verbindlich, Abschnitt 10 Vorschläge). Vor größeren
   Änderungen am Datenmodell oder an der Partitur-Optik dort nachlesen.
-- Instrumentensymbole liegen in `assets/instrumente/` (28 SVGs, Strichstil
+- Instrumentensymbole liegen in `assets/instrumente/` (29 SVGs, Strichstil
   `#1e293b`, 3px, viewBox 64×64) — 1:1 aus
-  `../Spiel-mit-Partitur/Instrumentensymbole/` übernommen. Bei neuen Symbolen
+  `../Spiel-mit-Partitur/Instrumentensymbole/` übernommen, `keyboard.svg` ist
+  selbst gezeichnet. Bei neuen Symbolen
   denselben Stil verwenden.
 - Keine Beispiel-Partituren mit geschützten Liedtexten ins Repo — nur
   gemeinfreie Lieder oder Platzhaltertext.

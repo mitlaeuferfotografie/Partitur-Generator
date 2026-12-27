@@ -29,6 +29,16 @@ window.PG = window.PG || {};
     return stimme.instrument === "boomwhacker";
   }
 
+  // Spielt die Stimme Töne (Boomwhacker, Stabspiele, Keyboard)?
+  function hatToene(stimme) {
+    return !!PG.instrumentById(stimme.instrument).melodisch;
+  }
+
+  // Töne eines Kästchens, der tiefste zuerst. Mehrere gleichzeitige stehen als "F+A+C" im anschlag.
+  function toeneVon(zelle) {
+    return typeof zelle.anschlag === "string" ? zelle.anschlag.split("+") : [];
+  }
+
   // Schwebe- und Bewegungsklang werden zu Blöcken zusammengefasst (Konzeptnotiz Abschnitt 4).
   function klingtNach(stimme) {
     return !istBoomwhacker(stimme) && stimme.klangart !== "punkt";
@@ -38,9 +48,11 @@ window.PG = window.PG || {};
 
   function passendeZelle(stimme, alt) {
     const anschlag = alt ? alt.anschlag : null;
-    if (istBoomwhacker(stimme)) {
-      const ton = anschlag === true ? "C" : anschlag;
-      return { anschlag: PG.BOOMWHACKER_FARBEN[ton] ? ton : null, stopp: false };
+    if (hatToene(stimme)) {
+      const nurSchlag = anschlag === true; // aus älteren Partituren oder von einem Instrument ohne Töne
+      const ton = nurSchlag && istBoomwhacker(stimme) ? "C" : anschlag;
+      const gueltig = typeof ton === "string" && ton.split("+").every(function (t) { return PG.BOOMWHACKER_FARBEN[t]; });
+      return { anschlag: gueltig ? ton : ton === true ? true : null, stopp: klingtNach(stimme) && !!(alt && alt.stopp) };
     }
     return { anschlag: !!anschlag, stopp: !!(alt && alt.stopp) };
   }
@@ -467,7 +479,7 @@ window.PG = window.PG || {};
   }
 
   PG.Model = {
-    neueId, viertelProTakt, istBoomwhacker, klingtNach, bloecke, syncZellen,
+    neueId, viertelProTakt, istBoomwhacker, hatToene, toeneVon, klingtNach, bloecke, syncZellen,
     silbenAusText, silbenAusZeilen, textAlsString, textSetzen, textNeuVerteilen, textHinzufuegen, textEntfernen,
     silbePositionSetzen, neuesLied, neueStimme, bausteinHinzufuegen, bausteinLaengeSetzen, taktartSetzen,
     auftaktSetzen, stimmeHinzufuegen, stimmeEntfernen, instrumentSetzen, bausteinVon, bausteinEntfernen,

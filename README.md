@@ -32,9 +32,11 @@ mit Stimmen, Abschnitten und Einstellungen.
   Die Animation ist danach gleich synchron
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
   mehreren Textstrophen und freiem Ablauf; Taktarten 2/4, 3/4, 4/4, Auftakt
-- Bis zu 3 Stimmen aus 28 Instrumenten mit eigenen SVG-Symbolen
-- **Akkordstimmen:** schreibt Grundton, Terz oder Quinte der Akkorde in die
-  Boomwhacker-Stimmen, im bisherigen oder einem neuen Rhythmus. Die Akkorde kommen
+- Bis zu 3 Stimmen aus 29 Instrumenten mit eigenen SVG-Symbolen
+- **Instrumente mit Tönen:** Boomwhacker, Metallophon, Xylophon, Glockenspiel,
+  Klangbausteine, Bassstäbe und Keyboard tragen Tonnamen in Boomwhacker-Farben
+- **Akkordstimmen:** schreibt Grundton, Terz, Quinte, Grundton + Quinte oder den
+  ganzen Akkord für alle Instrumente mit Tönen, im bisherigen oder einem neuen Rhythmus. Die Akkorde kommen
   aus dem Import oder werden aus den Grundtönen erraten und lassen sich ändern
 - **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
   wird erkannt und lässt sich unter „Bearbeiten“ → „Einstellungen“ festlegen

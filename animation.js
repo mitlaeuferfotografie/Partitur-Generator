@@ -88,6 +88,11 @@ window.PG = window.PG || {};
     const stimmen = lied.stimmen.filter(function (s) { return !nurStimme || s.id === nurStimme; });
     const noten = [], silben = [], abschnitte = [], takte = [];
     const benutzteToene = new Set();
+    const tonart = PG.Harmonie.tonartVon(lied);
+    // Eine Bahn je Ton bekommen die Boomwhackers, ohne sie die erste Tonstimme. Alle anderen
+    // Instrumente haben eine eigene Bahn, ihre Kästchen tragen dort Tonname und Farbe.
+    const mitTonbahnen = stimmen.filter(M.istBoomwhacker);
+    if (!mitTonbahnen.length) mitTonbahnen.push(stimmen.find(M.hatToene));
     let schlag = 0;
 
     M.zeitachse(lied).forEach(function (e) {
@@ -96,18 +101,24 @@ window.PG = window.PG || {};
       for (let t = 0; !e.istAuftakt && t < b.laengeViertel; t += vpt) takte.push(schlag + t);
       stimmen.forEach(function (s) {
         const zellen = b.zellen[s.id];
-        if (M.klingtNach(s)) {
-          M.bloecke(zellen).forEach(function (x) { noten.push({ schlag: schlag + x.start, dauer: x.ende - x.start, bahn: s.id }); });
-          return;
-        }
-        zellen.forEach(function (z, i) {
-          if (!z.anschlag) return;
-          const bahn = M.istBoomwhacker(s) ? z.anschlag : s.id;
-          if (M.istBoomwhacker(s)) {
-            if (noten.some(function (n) { return n.bahn === bahn && n.schlag === schlag + i; })) return;
-            benutzteToene.add(bahn);
+        const oktave = PG.instrumentById(s.instrument).oktave || 0;
+        const klaenge = M.klingtNach(s)
+          ? M.bloecke(zellen).map(function (x) { return { i: x.start, dauer: x.ende - x.start }; })
+          : zellen.map(function (z, i) { return { i: i, dauer: 0 }; }).filter(function (x) { return zellen[x.i].anschlag; });
+        klaenge.forEach(function (x) {
+          const toene = M.toeneVon(zellen[x.i]), wann = schlag + x.i;
+          if (!toene.length || !mitTonbahnen.includes(s)) {
+            noten.push({
+              schlag: wann, dauer: x.dauer, bahn: s.id, toene: toene, oktave: oktave,
+              kacheln: toene.map(function (t) { return { name: PG.Harmonie.tonname(t, tonart), farbe: PG.BOOMWHACKER_FARBEN[t] }; })
+            });
+            return;
           }
-          noten.push({ schlag: schlag + i, dauer: 0, bahn: bahn });
+          toene.forEach(function (t) {
+            if (noten.some(function (n) { return n.bahn === t && n.schlag === wann; })) return;
+            benutzteToene.add(t);
+            noten.push({ schlag: wann, dauer: x.dauer, bahn: t, toene: [t], oktave: oktave, kacheln: [] });
+          });
         });
       });
       const text = b.texte[e.textIndex];
@@ -119,12 +130,11 @@ window.PG = window.PG || {};
       schlag += b.laengeViertel;
     });
 
-    const tonart = PG.Harmonie.tonartVon(lied);
     const bahnen = PG.NOTENREIHE.filter(function (t) { return benutzteToene.has(t); }).map(function (t) {
       return { id: t, name: PG.Harmonie.tonname(t, tonart), farbe: PG.BOOMWHACKER_FARBEN[t] };
     });
     stimmen.forEach(function (s) {
-      if (M.istBoomwhacker(s)) return;
+      if (!noten.some(function (n) { return n.bahn === s.id; }) && M.hatToene(s)) return;
       const bild = new Image();
       bild.src = "assets/instrumente/" + PG.instrumentById(s.instrument).symbol;
       bahnen.push({ id: s.id, name: s.name, farbe: "#f1f5f9", bild: bild, klangart: s.klangart });
@@ -163,7 +173,8 @@ window.PG = window.PG || {};
   }
 
   // Ein Ton: farbige Kapsel mit Namen, bei Instrumenten heller Kreis mit Symbol.
-  function zeichneTon(c, bahn, x, y, b, h) {
+  function zeichneTon(c, bahn, x, y, b, h, kacheln) {
+    if (kacheln && kacheln.length) { zeichneKacheln(c, kacheln, x, y, b, h); return; }
     rund(c, x - b / 2, y - h / 2, b, h, Math.min(b, h) * 0.32);
     c.fillStyle = bahn.farbe;
     c.fill();
@@ -178,13 +189,33 @@ window.PG = window.PG || {};
     }
   }
 
-  function zeichneTreffer(c, bahn, x, y, b, h, alter) {
+  // Ton eines Stabspiels oder Keyboards in dessen eigener Bahn; Akkorde teilen sich die Kapsel.
+  function zeichneKacheln(c, kacheln, x, y, b, h) {
+    const n = kacheln.length, quer = b > h * 1.3; // sonst übereinander, tiefster Ton unten
+    c.save();
+    rund(c, x - b / 2, y - h / 2, b, h, Math.min(b, h) * 0.32);
+    c.clip();
+    kacheln.forEach(function (k, i) {
+      const kb = quer ? b / n : b, kh = quer ? h : h / n;
+      const kx = quer ? x - b / 2 + i * kb : x - b / 2, ky = quer ? y - h / 2 : y + h / 2 - (i + 1) * kh;
+      c.fillStyle = k.farbe;
+      c.fillRect(kx, ky, kb, kh);
+      schreibe(c, k.name, kx + kb / 2, ky + kh / 2 + kh * 0.03, Math.min(kb * 0.7, kh * (quer ? 0.56 : 0.8), Math.min(b, h) * 0.56), PG.Render.schriftfarbe(k.farbe), "center", true);
+    });
+    c.restore();
+    rund(c, x - b / 2, y - h / 2, b, h, Math.min(b, h) * 0.32);
+    c.lineWidth = Math.max(2, Math.min(b, h) * 0.05);
+    c.strokeStyle = "rgba(255,255,255,.85)";
+    c.stroke();
+  }
+
+  function zeichneTreffer(c, bahn, x, y, b, h, alter, kacheln) {
     const wachsen = 1 + alter * 0.9;
     c.globalAlpha = 1 - alter;
-    zeichneTon(c, bahn, x, y, b * (1 + alter * 0.25), h * (1 + alter * 0.25));
+    zeichneTon(c, bahn, x, y, b * (1 + alter * 0.25), h * (1 + alter * 0.25), kacheln);
     rund(c, x - b * wachsen / 2, y - h * wachsen / 2, b * wachsen, h * wachsen, h * 0.35);
     c.lineWidth = 5;
-    c.strokeStyle = bahn.farbe;
+    c.strokeStyle = kacheln && kacheln.length ? kacheln[0].farbe : bahn.farbe;
     c.stroke();
     c.globalAlpha = 1;
   }
@@ -228,15 +259,15 @@ window.PG = window.PG || {};
       if (n.dauer > 1) {
         const ende = linie - (bis + n.dauer) * proSchlag + tonH * 0.6;
         c.globalAlpha = 0.5;
-        c.fillStyle = s.bahnen[i].farbe;
+        c.fillStyle = (n.kacheln[0] || s.bahnen[i]).farbe;
         rund(c, x - tonB * 0.16, ende, tonB * 0.32, Math.max(0, y - ende), tonB * 0.16);
         c.fill();
         c.globalAlpha = 1;
       }
-      if (bis > 0 || bis + n.dauer > TREFFER_DAUER) zeichneTon(c, s.bahnen[i], x, y, tonB, tonH);
-      if (bis <= 0 && -bis < TREFFER_DAUER) treffer.push([i, x, -bis / TREFFER_DAUER]);
+      if (bis > 0 || bis + n.dauer > TREFFER_DAUER) zeichneTon(c, s.bahnen[i], x, y, tonB, tonH, n.kacheln);
+      if (bis <= 0 && -bis < TREFFER_DAUER) treffer.push([i, x, -bis / TREFFER_DAUER, n.kacheln]);
     });
-    treffer.forEach(function (t) { zeichneTreffer(c, s.bahnen[t[0]], t[1], linie, tonB, tonH, t[2]); });
+    treffer.forEach(function (t) { zeichneTreffer(c, s.bahnen[t[0]], t[1], linie, tonB, tonH, t[2], t[3]); });
     c.restore();
 
     s.bahnen.forEach(function (bahn, i) {
@@ -306,13 +337,13 @@ window.PG = window.PG || {};
       if (n.dauer > 1) {
         const ende = linie + (bis + n.dauer) * proSchlag - ton * 0.6;
         c.globalAlpha = 0.5;
-        c.fillStyle = bahnen[i].farbe;
+        c.fillStyle = (n.kacheln[0] || bahnen[i]).farbe;
         rund(c, x, y - ton * 0.15, Math.max(0, ende - x), ton * 0.3, ton * 0.15);
         c.fill();
         c.globalAlpha = 1;
       }
-      if (bis > 0 || bis + n.dauer > TREFFER_DAUER) zeichneTon(c, bahnen[i], x, y, ton, ton);
-      if (bis <= 0 && -bis < TREFFER_DAUER) zeichneTreffer(c, bahnen[i], x, y, ton, ton, -bis / TREFFER_DAUER);
+      if (bis > 0 || bis + n.dauer > TREFFER_DAUER) zeichneTon(c, bahnen[i], x, y, ton, ton, n.kacheln);
+      if (bis <= 0 && -bis < TREFFER_DAUER) zeichneTreffer(c, bahnen[i], x, y, ton, ton, -bis / TREFFER_DAUER, n.kacheln);
     });
 
     c.fillStyle = LINIE;
@@ -510,17 +541,17 @@ window.PG = window.PG || {};
     o.stop(wann + 0.06);
   }
 
-  function boomwhackerTon(wann, ton) {
+  function tonKlang(wann, ton, oktave, laenge) {
     const k = klang, o = k.ctx.createOscillator(), g = k.ctx.createGain();
     const halbtoene = PG.NOTENREIHE.indexOf(ton);
     o.type = "triangle";
-    o.frequency.value = 261.63 * Math.pow(2, halbtoene / 12);
+    o.frequency.value = 261.63 * Math.pow(2, halbtoene / 12 + oktave);
     g.gain.setValueAtTime(0.0001, wann);
     g.gain.exponentialRampToValueAtTime(0.3, wann + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.001, wann + 0.4);
+    g.gain.exponentialRampToValueAtTime(0.001, wann + laenge);
     o.connect(g).connect(k.summe);
     o.start(wann);
-    o.stop(wann + 0.42);
+    o.stop(wann + laenge + 0.02);
   }
 
   // ==========================================================================
@@ -622,8 +653,8 @@ window.PG = window.PG || {};
     const soll = [];
     for (let i = stueck.auftakt; i < stueck.laenge; i++) soll.push([]);
     baueStueck(lied, "").noten.forEach(function (n) {
-      const ton = PG.NOTENREIHE.indexOf(n.bahn);
-      if (ton >= 0 && n.schlag >= stueck.auftakt) soll[n.schlag - stueck.auftakt].push(ton % 12);
+      if (n.schlag < stueck.auftakt) return;
+      n.toene.forEach(function (t) { soll[n.schlag - stueck.auftakt].push(PG.NOTENREIHE.indexOf(t) % 12); });
     });
     return soll;
   }
@@ -685,7 +716,7 @@ window.PG = window.PG || {};
     if (art === "toene") {
       stueck.noten.forEach(function (n) {
         const t = plan.zeit(n.schlag);
-        if (t >= von && t < bis && PG.BOOMWHACKER_FARBEN[n.bahn]) boomwhackerTon(wann(t), n.bahn);
+        if (t >= von && t < bis) n.toene.forEach(function (ton) { tonKlang(wann(t), ton, n.oktave, n.dauer > 1 ? 1.2 : 0.4); });
       });
     }
     geplantBis = bis;

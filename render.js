@@ -135,7 +135,7 @@ window.PG = window.PG || {};
     e.style.gridTemplateColumns = "var(--klammer) var(--instrument) repeat(" + system.spalten + ", minmax(0, 1fr))";
     const markenHoehe = system.takte.some(function (t) { return t.erster; }) ? "var(--marken)" : ".4cqw";
     e.style.gridTemplateRows = [markenHoehe].concat(
-      Array(textzeilen).fill("var(--text)"), Array(stimmen.length).fill("var(--stimme)"), "var(--nummern)").join(" ");
+      Array(textzeilen).fill("var(--text)"), stimmen.map(function (s) { return "calc(var(--stimme) * " + zeilenhoehe(lied, s) + ")"; }), "var(--nummern)").join(" ");
 
     e.appendChild(setze(el("div", "klammer"), 1, 1, ersteStimme, stimmen.length));
 
@@ -183,7 +183,7 @@ window.PG = window.PG || {};
           fuelleZelle(zelle, stimme, zellen[i], lied, opt);
           teile.push(setze(zelle, spalte, 1, zeile));
         }
-        if (M.klingtNach(stimme)) zeichneBloecke(teile, stimme, zellen, st, zeile);
+        if (M.klingtNach(stimme)) zeichneBloecke(teile, stimme, zellen, st, zeile, lied, opt);
       });
       teile.forEach(function (x) {
         if (blass) x.classList.add("blass");
@@ -193,16 +193,32 @@ window.PG = window.PG || {};
     return e;
   }
 
-  function fuelleZelle(zelle, stimme, wert, lied, opt) {
-    if (M.istBoomwhacker(stimme)) {
-      if (!wert.anschlag) return;
-      const farbe = PG.BOOMWHACKER_FARBEN[wert.anschlag];
-      const ton = el("div", "ton", opt.grau || lied.tonnameAnzeigen ? PG.Harmonie.tonname(wert.anschlag, opt.tonart) : "");
+  // Akkorde stehen übereinander im Kästchen und brauchen mehr Platz, damit man sie hinten im Raum lesen kann.
+  function zeilenhoehe(lied, stimme) {
+    let meiste = 1;
+    lied.bausteine.forEach(function (b) { b.zellen[stimme.id].forEach(function (z) { meiste = Math.max(meiste, M.toeneVon(z).length); }); });
+    return meiste > 2 ? 1.5 : meiste > 1 ? 1.2 : 1;
+  }
+
+  function tonkasten(wert, lied, opt) {
+    const toene = M.toeneVon(wert).map(function (note) {
+      const farbe = PG.BOOMWHACKER_FARBEN[note];
+      const ton = el("div", "ton", opt.grau || lied.tonnameAnzeigen ? PG.Harmonie.tonname(note, opt.tonart) : "");
       if (!opt.grau) {
         ton.style.background = farbe;
         ton.style.color = schriftfarbe(farbe);
       }
-      zelle.appendChild(ton);
+      return ton;
+    });
+    if (toene.length === 1) return toene[0];
+    const stapel = el("div", "tonstapel");
+    stapel.append.apply(stapel, toene);
+    return stapel;
+  }
+
+  function fuelleZelle(zelle, stimme, wert, lied, opt) {
+    if (M.toeneVon(wert).length && !M.klingtNach(stimme)) {
+      zelle.appendChild(tonkasten(wert, lied, opt));
       return;
     }
     if (!M.klingtNach(stimme)) {
@@ -212,7 +228,7 @@ window.PG = window.PG || {};
     if (wert.stopp && !wert.anschlag) zelle.appendChild(stoppzeichen());
   }
 
-  function zeichneBloecke(teile, stimme, zellen, stueck, zeile) {
+  function zeichneBloecke(teile, stimme, zellen, stueck, zeile, lied, opt) {
     M.bloecke(zellen).forEach(function (b) {
       const von = Math.max(b.start, stueck.start);
       const bis = Math.min(b.ende, stueck.ende);
@@ -223,7 +239,13 @@ window.PG = window.PG || {};
       if (stimme.klangart === "bewegung") {
         block.appendChild(klangzeichen("bewegung", bis - von));
       } else {
-        if (b.start === von) block.appendChild(klangzeichen("schwebe", 1));
+        if (b.start === von && M.toeneVon(zellen[b.start]).length) {
+          const kopf = el("div", "blockton");
+          kopf.style.flexBasis = 100 / (bis - von) + "%";
+          kopf.appendChild(tonkasten(zellen[b.start], lied, opt));
+          block.classList.add("mit-ton");
+          block.appendChild(kopf);
+        } else if (b.start === von) block.appendChild(klangzeichen("schwebe", 1));
         block.appendChild(el("span", "nachklang"));
       }
       if (b.gedaempft && b.ende === bis) block.appendChild(stoppzeichen());
