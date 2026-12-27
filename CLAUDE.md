@@ -20,3 +20,6 @@
 - Diese App wird NICHT automatisch auf `mitlaeuferfotografie.github.io`
   eingetragen — die Lehrkraft möchte das zwar, aber die Platzierung (eigene
   Karte „für Lehrkräfte“ vs. eigener Abschnitt) ist noch mit ihr zu klären.
+- Oberfläche schlank halten (Wunsch der Lehrkraft): Die Hauptansicht hat fünf
+  Bedienelemente. Neue Funktionen gehören hinter „Bearbeiten“, „Mehr“,
+  „Weitere Optionen“ oder in die Einstellungen der Animation.

@@ -55,18 +55,37 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--rand);
 }
-.kopf h1 { margin: 0; font-size: 18px; font-weight: 650; flex: 1; white-space: nowrap; }
-.kopf nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.kopf h1 { margin: 0; font-size: 18px; font-weight: 650; white-space: nowrap; }
+.kopf nav { flex: 1; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Aufklappmenü */
+.menue { position: relative; }
+.menue summary { display: flex; align-items: center; list-style: none; }
+.menue summary::-webkit-details-marker { display: none; }
+.menue[open] summary { border-color: var(--tinte); }
+.menue-liste {
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 230px; padding: 6px;
+  border: 1px solid var(--rand); border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, .22);
+}
+.menue-rechts .menue-liste { left: auto; right: 0; min-width: 160px; }
+.menue-liste button { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 6px; background: none; text-align: left; cursor: pointer; }
+.menue-liste button:hover { background: var(--flaeche); }
+.menue-liste button:disabled { opacity: .4; cursor: default; }
+
+/* Seltener Gebrauchtes, zugeklappt */
+.mehr { margin-bottom: 12px; }
+.mehr summary { padding: 8px 0; cursor: pointer; font-weight: 600; font-size: 14px; }
 
 .arbeitsflaeche { display: flex; align-items: flex-start; }
 #editor {
   position: sticky; top: 59px; flex: 0 0 400px;
-  height: calc(100vh - 59px); overflow-y: auto; padding: 0 16px 40px;
+  height: calc(100vh - 59px); overflow-y: auto; padding: 14px 16px 40px;
   background: #fff; border-right: 1px solid var(--rand);
 }
 main { flex: 1; min-width: 0; padding: 12px 16px; }
 
 #editor details { border-bottom: 1px solid var(--rand); padding-bottom: 12px; }
+#editor h3 { margin: 18px 0 8px; font-size: 14px; }
 #editor summary { padding: 14px 0 10px; font-weight: 650; cursor: pointer; }
 .zeile { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
 .zeile .knopf, .baustein .knopf { padding: 4px 9px; }
@@ -178,18 +197,19 @@ button.instrument:hover { background: var(--flaeche); }
 .block.geht-weiter { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: 0; }
 .blass { opacity: .25; }
 
-#partitur .zelle { cursor: pointer; touch-action: pan-y; }
-#partitur .zelle:hover { background: #eef1f5; }
+.bearbeiten #partitur .zelle { cursor: pointer; touch-action: pan-y; }
+.bearbeiten #partitur .zelle:hover { background: #eef1f5; }
 #partitur .zelle.gemalt { box-shadow: inset 0 0 0 .3cqw var(--akzent); }
-#partitur .silbe { cursor: grab; touch-action: none; user-select: none; }
-#partitur .silbe:hover, #partitur .silbe.gezogen { background: var(--tinte); color: #fff; }
-#partitur .silbe.gezogen { cursor: grabbing; z-index: 5; }
+.bearbeiten #partitur .silbe { cursor: grab; touch-action: none; user-select: none; }
+.bearbeiten #partitur .silbe:hover, #partitur .silbe.gezogen { background: var(--tinte); color: #fff; }
+.bearbeiten #partitur .silbe.gezogen { cursor: grabbing; z-index: 5; }
 
 /* --- Schwebende Teile --- */
 
 .muster { position: absolute; z-index: 40; width: 300px; padding: 12px; border: 1px solid var(--rand); border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(15, 23, 42, .22); }
 .muster p { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .meldung { position: fixed; z-index: 60; left: 50%; bottom: 26px; transform: translateX(-50%); padding: 10px 18px; border-radius: 8px; background: var(--tinte); color: #fff; }
+.meldung button { margin-left: 14px; min-height: 34px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 6px; background: none; color: #fff; cursor: pointer; }
 
 .dialog { width: min(480px, 94vw); max-height: 92vh; overflow-y: auto; padding: 22px 26px; border: 0; border-radius: 12px; color: var(--tinte); }
 .dialog-breit { width: min(1040px, 94vw); }
@@ -243,7 +263,6 @@ body.tafel #partitur * { cursor: default; pointer-events: none; }
 }
 .musik-takt small { position: absolute; top: 0; left: 5px; font-size: 10px; font-weight: 500; color: var(--leise); }
 .musik-takt span { flex: 1; min-width: 0; display: grid; place-items: center; border-radius: 4px; overflow: hidden; }
-.musik-worte { grid-column: 2; margin: 0; font-size: 14px; color: var(--leise); }
 .musik-takt.aus { opacity: .3; }
 .musik-takt.gewaehlt { border-color: var(--akzent); }
 .musik-takt.klingt { box-shadow: 0 0 0 3px #ffd84d; background: #ffd84d; }
@@ -259,13 +278,13 @@ body:has(dialog[open]) { overflow: hidden; }
 .mit-video .buehne-video { display: block; grid-area: 1 / 2; align-self: start; aspect-ratio: 16 / 9; background: #000; }
 .buehne-video iframe { width: 100%; height: 100%; border: 0; display: block; }
 .anim-leiste { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; background: #fff; transition: opacity .25s; }
-.anim-leiste select { min-height: 42px; padding: 4px 8px; border: 1px solid var(--rand); border-radius: 8px; background: #fff; }
 .anim-leiste input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--akzent); }
 .ruht .anim-leiste { opacity: 0; }
 .ruht, .ruht #buehne-bild { cursor: none; }
-.nimmt-auf .anim-leiste > :not(#anim-aufnahme) { visibility: hidden; }
+.nimmt-auf .anim-leiste > :not(#anim-laeuft) { display: none; }
+.anim-laeuft { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .anim-musik {
-  position: absolute; z-index: 3; left: 16px; bottom: 74px; width: 380px; max-width: calc(100vw - 32px);
+  position: absolute; z-index: 3; right: 16px; bottom: 74px; width: 380px; max-width: calc(100vw - 32px); max-height: calc(100vh - 100px); overflow-y: auto;
   padding: 16px; border-radius: 10px; background: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .4);
 }
 .anim-musik small { display: block; margin: 4px 0 10px; color: var(--leise); }
@@ -279,7 +298,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .tippfeld span { font-size: 90px; line-height: 1; }
 
 @media (max-width: 1000px) {
-  .hinweis { display: none; }
   .arbeitsflaeche { display: block; }
   #editor { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rand); }
   .kopf, .werkzeuge { position: static; }

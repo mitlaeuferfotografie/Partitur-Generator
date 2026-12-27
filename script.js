@@ -7,6 +7,7 @@
   const $ = function (id) { return document.getElementById(id); };
 
   let lied = M.autosaveLaden() || M.neuesLied();
+  let bearbeiten = false;
   const partitur = $("partitur");
 
   // --- Verlauf (Rückgängig) und Neuzeichnen --------------------------------------
@@ -19,10 +20,11 @@
   function zeigen() {
     const leer = !lied.bausteine.length;
     $("start").hidden = !leer;
-    $("werkzeuge").hidden = leer;
+    $("hauptmenue").hidden = leer && !bearbeiten; // die Startseite zeigt alle Wege als Karten
+    $("werkzeuge").hidden = leer || !bearbeiten;
     partitur.parentElement.hidden = leer;
     ["btn-speichern", "btn-drucken", "btn-animation", "btn-tafel"].forEach(function (id) { $(id).disabled = !lied.ablauf.length; });
-    if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: true });
+    if (!leer) PG.Render.renderPartitur(lied, partitur, { interaktiv: bearbeiten });
     const hatBoomwhacker = lied.stimmen.some(M.istBoomwhacker);
     $("toene").hidden = $("btn-halbtoene").hidden = $("btn-akkorde").hidden = !hatBoomwhacker;
     renderToene();
@@ -30,6 +32,7 @@
   }
 
   function fertig() {
+    $("meldung").hidden = true; // ihr „Rückgängig“ gälte sonst der falschen Änderung
     const neu = JSON.stringify(lied);
     if (neu !== stand) {
       undo.push(stand);
@@ -50,19 +53,33 @@
     editorPlanen();
   }
 
-  function ersetzen(neuesLied, text) {
+  // Ohne Töne gibt es noch nichts zu spielen, dann geht es gleich mit dem Bearbeiten weiter.
+  function ersetzen(neuesLied, text, zurueck) {
     lied = neuesLied;
+    const gefuellt = lied.bausteine.some(function (b) {
+      return lied.stimmen.some(function (s) { return b.zellen[s.id].some(function (z) { return z.anschlag; }); });
+    });
     fertig();
+    modus(lied.bausteine.length > 0 && !gefuellt);
     window.scrollTo(0, 0);
-    if (text) melden(text);
+    if (text) melden(text, zurueck);
   }
 
   let meldungsUhr = 0;
-  function melden(text) {
-    $("meldung").textContent = text;
-    $("meldung").hidden = false;
+  // knopfWahl: true = „Rückgängig“ anbieten, sonst [Aufschrift, Aktion]
+  function melden(text, knopfWahl) {
+    const kasten = $("meldung");
+    kasten.textContent = text;
+    if (knopfWahl === true) knopfWahl = ["Rückgängig", function () { verlauf(undo, redo); }];
+    if (knopfWahl) {
+      const b = el("button", null, knopfWahl[0]);
+      b.type = "button";
+      b.addEventListener("click", function () { kasten.hidden = true; knopfWahl[1](); });
+      kasten.appendChild(b);
+    }
+    kasten.hidden = false;
     clearTimeout(meldungsUhr);
-    meldungsUhr = setTimeout(function () { $("meldung").hidden = true; }, 4000);
+    meldungsUhr = setTimeout(function () { kasten.hidden = true; }, knopfWahl ? 8000 : 4000);
   }
 
   // Die Editor-Listen werden erst neu gebaut, wenn kein Klick mehr läuft. Sonst
@@ -166,7 +183,7 @@
     const weg = knopf("✕", "Stimme entfernen", function () {
       M.stimmeEntfernen(lied, s.id);
       fertig();
-      melden("Stimme entfernt. Mit „Rückgängig“ kommt sie zurück.");
+      melden("Stimme entfernt.", true);
     }, lied.stimmen.length === 1);
     e.appendChild(zeile(bild, instrument, weg));
     const name = eingabe("text", s.name, "Name der Stimme", "name-" + s.id, function (wert) {
@@ -190,18 +207,18 @@
     laenge.max = PG.MAX_TAKTE;
     laenge.className = "schmal";
     e.appendChild(zeile(
-      eingabe("text", b.name, "Name des Bausteins", "bname-" + b.id, function (wert) { b.name = wert.trim() || b.typ; }),
+      eingabe("text", b.name, "Name des Abschnitts", "bname-" + b.id, function (wert) { b.name = wert.trim() || b.typ; }),
       laenge, "Takte",
-      knopf("⧉", "Baustein kopieren (für eine abweichende Begleitung)", function () {
+      knopf("⧉", "Abschnitt kopieren (für eine abweichende Begleitung)", function () {
         const kopie = M.bausteinDuplizieren(lied, b.id);
         M.ablaufHinzufuegen(lied, kopie.id);
         fertig();
-        melden("Kopie angelegt und ans Ende des Ablaufs gesetzt.");
+        melden("Kopie angelegt und ans Ende gesetzt.");
       }),
-      knopf("✕", "Baustein löschen", function () {
+      knopf("✕", "Abschnitt löschen", function () {
         M.bausteinEntfernen(lied, b.id);
         fertig();
-        melden("Baustein gelöscht. Mit „Rückgängig“ kommt er zurück.");
+        melden("Abschnitt gelöscht.", true);
       })
     ));
 
@@ -270,17 +287,37 @@
 
   // --- Menü 1–4 ----------------------------------------------------------------------
 
-  function menue(offen) {
-    $("editor").hidden = !offen;
-    $("btn-menue").setAttribute("aria-expanded", String(offen));
-    try { localStorage.setItem("partitur-generator:editor-offen", offen ? "1" : "0"); } catch (e) { /* nur Komfort */ }
+  // Außerhalb des Bearbeitens ist nur die Partitur zu sehen, und nichts lässt sich versehentlich ändern.
+  function modus(an) {
+    bearbeiten = an;
+    if (an) tonWaehlen();
+    document.body.classList.toggle("bearbeiten", an);
+    $("editor").hidden = !an;
+    $("btn-menue").setAttribute("aria-pressed", String(an));
+    $("btn-menue").textContent = an ? "Fertig" : "Bearbeiten";
+    $("muster").hidden = true;
+    zeigen();
   }
-  $("btn-menue").addEventListener("click", function () { menue($("editor").hidden); });
-  try { menue(localStorage.getItem("partitur-generator:editor-offen") === "1"); } catch (e) { /* bleibt zu */ }
+  $("btn-menue").addEventListener("click", function () { modus(!bearbeiten); });
+
+  document.addEventListener("click", function (e) {
+    document.querySelectorAll(".menue[open]").forEach(function (m) {
+      if (!m.contains(e.target) || e.target.closest(".menue-liste button")) m.open = false;
+    });
+  });
+  document.addEventListener("keydown", function (e) {
+    const offen = e.key === "Escape" && document.querySelector(".menue[open]");
+    if (!offen) return;
+    offen.open = false;
+    offen.querySelector("summary").focus();
+  });
 
   // --- Datei und Start ------------------------------------------------------------------
 
-  function beispiel() { ersetzen(PG.beispielLied()); }
+  function beispiel() {
+    const ersetzt = lied.bausteine.length > 0;
+    ersetzen(PG.beispielLied(), ersetzt ? "Beispiel geöffnet." : "", true);
+  }
   $("btn-speichern").addEventListener("click", function () { M.liedDownload(lied); });
   ["btn-oeffnen", "start-oeffnen"].forEach(function (id) {
     $(id).addEventListener("click", function () { $("datei-oeffnen").click(); });
@@ -290,30 +327,46 @@
     this.value = "";
     if (!datei) return;
     datei.text().then(function (text) {
-      ersetzen(M.liedAusJSON(text), "„" + datei.name + "“ geöffnet.");
+      ersetzen(M.liedAusJSON(text), "„" + datei.name + "“ geöffnet.", true);
     }).catch(function () {
       melden("Diese Datei ist keine Partitur aus dem Partitur-Generator.");
     });
   });
-  $("start-beispiel").addEventListener("click", beispiel);
-  $("start-leer").addEventListener("click", function () {
-    M.ablaufHinzufuegen(lied, M.bausteinHinzufuegen(lied, "Strophe", 4).id);
-    fertig();
-    menue(true);
-    $("lied-titel").focus();
+  ["btn-beispiel", "start-beispiel"].forEach(function (id) { $(id).addEventListener("click", beispiel); });
+  ["btn-neu", "start-leer"].forEach(function (id) {
+    $(id).addEventListener("click", function () {
+      const ersetzt = lied.bausteine.length > 0, neu = M.neuesLied();
+      M.ablaufHinzufuegen(neu, M.bausteinHinzufuegen(neu, "Strophe", 4).id);
+      ersetzen(neu, ersetzt ? "Neues, leeres Lied." : "", true);
+      $("lied-titel").focus();
+    });
   });
-  $("btn-neu").addEventListener("click", function () { ersetzen(M.neuesLied(), "Neues Lied. Das alte holt „Strg+Z“ zurück."); });
   $("btn-drucken").addEventListener("click", function () { PG.Print.oeffnen(lied); });
 
   // --- Kästchen füllen --------------------------------------------------------------------
 
   let ton = "C";
   let radieren = false;
-  let halbtoene = false;
+  let alleToene = false; // sonst nur die Töne, die im Lied vorkommen
+
+  function benutzteToene() {
+    const benutzt = new Set();
+    lied.bausteine.concat(lied.auftaktBaustein || []).forEach(function (b) {
+      lied.stimmen.filter(M.istBoomwhacker).forEach(function (s) { b.zellen[s.id].forEach(function (z) { if (z.anschlag) benutzt.add(z.anschlag); }); });
+    });
+    return benutzt;
+  }
+  function tonWaehlen() {
+    const benutzt = benutzteToene();
+    if (benutzt.size && !benutzt.has(ton)) ton = PG.NOTENREIHE.find(function (n) { return benutzt.has(n); });
+  }
 
   function renderToene() {
     const tonart = PG.Harmonie.tonartVon(lied);
-    const reihe = PG.NOTENREIHE.filter(function (n) { return halbtoene || !n.includes("#"); });
+    const benutzt = benutzteToene();
+    const reihe = PG.NOTENREIHE.filter(function (n) { 
+      return alleToene || n === ton || (benutzt.size ? benutzt.has(n) : !n.includes("#"));
+    });
     $("toene").replaceChildren.apply($("toene"), reihe.map(function (n) {
       const b = el("button", "tonknopf", PG.Harmonie.tonname(n, tonart));
       const farbe = PG.BOOMWHACKER_FARBEN[n];
@@ -325,10 +378,11 @@
       return b;
     }));
     $("btn-radierer").setAttribute("aria-pressed", String(radieren));
-    $("btn-halbtoene").setAttribute("aria-pressed", String(halbtoene));
+    $("btn-halbtoene").setAttribute("aria-expanded", String(alleToene));
+    $("btn-halbtoene").textContent = alleToene ? "weniger Töne" : "weitere Töne";
   }
   $("btn-radierer").addEventListener("click", function () { radieren = !radieren; renderToene(); });
-  $("btn-halbtoene").addEventListener("click", function () { halbtoene = !halbtoene; renderToene(); });
+  $("btn-halbtoene").addEventListener("click", function () { alleToene = !alleToene; renderToene(); });
 
   function zelleVon(e) {
     const zellen = M.bausteinVon(lied, e.dataset.baustein).zellen[e.dataset.stimme];
@@ -362,6 +416,10 @@
 
   partitur.addEventListener("pointerdown", function (e) {
     if (e.button !== 0 || document.body.classList.contains("tafel")) return;
+    if (!bearbeiten) {
+      if (e.target.closest(".zelle, .silbe, .instrument")) melden("Zum Ändern erst „Bearbeiten“ einschalten.", ["Bearbeiten", function () { modus(true); }]);
+      return;
+    }
     const silbe = e.target.closest(".silbe");
     if (silbe) {
       e.preventDefault();
@@ -472,7 +530,7 @@
       $("import-transponieren").value = "0";
     }
     $("import-hinweis").textContent = importMusik
-      ? (importMusik.woerter ? "Der Text ist herausgehört und enthält Fehler: bitte verbessern und Silben mit Bindestrich trennen. " : "") + "Diese Akkorde stammen aus der Aufnahme. Unter jede Akkordzeile kannst du den Liedtext schreiben (Silben mit Bindestrich trennen). Lass die Anzahl der Takte gleich, dann läuft die Animation synchron zur Musik."
+      ? (importMusik.woerter ? "Akkorde und Text sind herausgehört: Bitte prüfe sie und trenne Silben mit Bindestrich." : "Die Akkorde sind herausgehört. Darunter kannst du den Liedtext schreiben, Silben mit Bindestrich getrennt.") + " Lass die Anzahl der Takte gleich, dann bleibt die Animation synchron."
       : $("import-hinweis").dataset.text;
     dialog.returnValue = "";
     importVorschau();
@@ -536,7 +594,7 @@
       if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       PG.Animation.musikMerken(importMusik.datei);
     }
-    ersetzen(neu, "Partitur erstellt. Mit „Rückgängig“ kommt das vorige Lied zurück.");
+    ersetzen(neu, "Partitur erstellt.", true);
     $("import-text").value = "";
     $("import-titel").value = "";
   });
@@ -598,7 +656,7 @@
       const gelesen = PG.Harmonie.leseText(feld.value), b = M.bausteinVon(kopie, feld.dataset.baustein);
       let text = "";
       if (gelesen.fehler.length) text = "Kein Akkord: " + gelesen.fehler.join(", ");
-      else if (gelesen.takte.length && gelesen.takte.length !== b.laengeTakte) text = "Hier stehen " + gelesen.takte.length + " Takte, der Baustein hat " + b.laengeTakte + ".";
+      else if (gelesen.takte.length && gelesen.takte.length !== b.laengeTakte) text = "Hier stehen " + gelesen.takte.length + " Takte, der Abschnitt hat " + b.laengeTakte + ".";
       feld.nextElementSibling.textContent = text;
       if (text) stimmt = false;
       akkorde[b.id] = gelesen.takte;
@@ -636,7 +694,7 @@
     if (!e.gueltig) return;
     lied = e.lied;
     fertig();
-    melden("Stimmen angepasst. Mit „Rückgängig“ geht es zurück.");
+    melden("Stimmen angepasst.", true);
   });
 
   // --- Tafel: seitenweise, ohne Bedienelemente -----------------------------------------------------------

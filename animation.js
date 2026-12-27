@@ -546,7 +546,7 @@ window.PG = window.PG || {};
     stueck = baueStueck(lied, $("anim-stimme").value);
     planen();
     const sprung = $("anim-sprung");
-    sprung.replaceChildren(new Option("Springe zu …", ""));
+    sprung.replaceChildren(new Option("zu einem Abschnitt …", ""), new Option("Von vorn", 0));
     stueck.abschnitte.forEach(function (a, i) { sprung.add(new Option((i + 1) + ". " + a.name, a.schlag)); });
     $("anim-position").max = stueck.laenge;
   }
@@ -665,7 +665,7 @@ window.PG = window.PG || {};
     klangwerk();
     if (an) {
       if (schlagJetzt() >= stueck.laenge) zumSchlag(-stueck.vpt);
-      $("anim-musik").hidden = !tippen;
+      einstellungen(!!tippen);
       quelle.spielen();
     } else quelle.anhalten();
     geplantBis = -Infinity;
@@ -774,10 +774,11 @@ window.PG = window.PG || {};
     aufnahme.onstop = function () {
       const abgebrochen = aufnahme.abgebrochen;
       aufnahme = null;
-      quelle.anhalten();
+      if (quelle) quelle.anhalten(); // beim Schließen des Fensters ist sie schon weg
       strom.getVideoTracks()[0].stop();
-      $("anim-aufnahme").textContent = "Als Video speichern";
+      $("anim-laeuft").hidden = true;
       buehne.classList.remove("nimmt-auf");
+      einstellungen(true);
       if (abgebrochen) { status("Aufnahme abgebrochen."); return; }
       const a = el("a");
       a.href = URL.createObjectURL(new Blob(teile, { type: typ.split(";")[0] }));
@@ -786,9 +787,8 @@ window.PG = window.PG || {};
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
       status("Video gespeichert.");
     };
-    $("anim-aufnahme").textContent = "Aufnahme abbrechen";
+    $("anim-laeuft").hidden = false;
     buehne.classList.add("nimmt-auf");
-    status("Die Aufnahme läuft in Echtzeit. Bitte dieses Fenster so lange offen und sichtbar lassen.");
     zumSchlag(-stueck.vpt);
     aufnahme.start(1000);
     spielen(true);
@@ -796,16 +796,26 @@ window.PG = window.PG || {};
 
   // --- Öffnen und Verdrahten --------------------------------------------------------------
 
+  function einstellungen(offen) {
+    $("anim-musik").hidden = !offen;
+    $("anim-musik-knopf").setAttribute("aria-expanded", String(offen));
+  }
+
   function oeffnen() {
     lied = PG.App.lied();
     anim = lied.animation;
     const wahl = $("anim-stimme");
     wahl.replaceChildren(new Option("Alle Stimmen", ""));
     lied.stimmen.forEach(function (s) { wahl.add(new Option("Nur " + s.name, s.id)); });
-    $("anim-musik").hidden = false;
+    einstellungen(false);
     dialog.showModal();
     stueckBauen();
-    quelleWaehlen(anim.quelle).then(function () { $("anim-spielen").focus(); });
+    quelleWaehlen(anim.quelle).then(function () {
+      if (!dialog.open) return;
+      // Fehlt die Musik noch, führt der Weg über die Einstellungen.
+      if (!quelle) { $("anim-musikteil").open = true; einstellungen(true); }
+      else $("anim-spielen").focus();
+    });
     cancelAnimationFrame(bild);
     schleife();
     leisteZeigen();
@@ -825,7 +835,6 @@ window.PG = window.PG || {};
   $("btn-animation").addEventListener("click", oeffnen);
   $("anim-schliessen").addEventListener("click", function () { dialog.close(); });
   $("anim-spielen").addEventListener("click", function () { spielen(!quelle.laeuft()); });
-  $("anim-anfang").addEventListener("click", function () { if (quelle) zumSchlag(-stueck.vpt); });
   $("anim-position").addEventListener("input", function () { if (quelle) zumSchlag(Number(this.value)); });
   $("anim-position").addEventListener("change", function () { this.blur(); });
   $("anim-sprung").addEventListener("change", function () {
@@ -837,10 +846,10 @@ window.PG = window.PG || {};
     if (quelle) quelle.tempo(faktor);
   });
   $("anim-stimme").addEventListener("change", stueckBauen);
-  $("anim-musik-knopf").addEventListener("click", function () { $("anim-musik").hidden = !$("anim-musik").hidden; });
+  $("anim-musik-knopf").addEventListener("click", function () { einstellungen($("anim-musik").hidden); });
   $("anim-vollbild").addEventListener("click", function () {
     if (document.fullscreenElement) document.exitFullscreen();
-    else buehne.requestFullscreen().catch(function () { status("Vollbild ist hier nicht möglich."); });
+    else buehne.requestFullscreen().catch(function () { status("Vollbild ist hier nicht möglich."); einstellungen(true); });
   });
   $("anim-quelle").addEventListener("change", function () { quelleWaehlen(this.value); });
   $("anim-datei").addEventListener("change", function () { if (this.files[0]) dateiLaden(this.files[0]); });
@@ -870,17 +879,18 @@ window.PG = window.PG || {};
   $("anim-spaeter").addEventListener("click", function () { verschieben(0.02); });
   $("anim-tippen").addEventListener("click", function () { if (tippen) tippenBeenden(); else tippenStarten(); });
   $("anim-tippfeld").addEventListener("pointerdown", function (e) { e.preventDefault(); tipp(); });
-  $("anim-aufnahme").addEventListener("click", function () {
-    if (aufnahme) { aufnahme.abgebrochen = true; aufnahme.stop(); } else aufnahmeStarten();
+  $("anim-aufnahme").addEventListener("click", function () { if (!aufnahme) aufnahmeStarten(); });
+  $("anim-abbruch").addEventListener("click", function () {
+    if (aufnahme) { aufnahme.abgebrochen = true; aufnahme.stop(); }
   });
   buehne.addEventListener("pointermove", leisteZeigen);
   leinwand.addEventListener("click", function () { if (quelle && !aufnahme) spielen(!quelle.laeuft()); });
-  // Nach einer Auswahl in der Leiste soll die Leertaste wieder starten und anhalten.
-  dialog.querySelectorAll(".anim-leiste select").forEach(function (s) {
+  // Nach einer Auswahl soll die Leertaste wieder starten und anhalten.
+  dialog.querySelectorAll(".anim-wahl").forEach(function (s) {
     s.addEventListener("change", function () { $("anim-spielen").focus(); });
   });
   document.addEventListener("keydown", function (e) {
-    if (!dialog.open || e.target.matches("input:not([type=range]), select")) return;
+    if (!dialog.open || e.target.matches("input:not([type=range]), select, summary")) return;
     if (e.key === " ") {
       e.preventDefault();
       if (e.repeat) return;

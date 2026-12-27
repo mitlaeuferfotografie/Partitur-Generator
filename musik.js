@@ -24,7 +24,7 @@ window.PG = window.PG || {};
     datei = neu;
     $("musik-ergebnis").hidden = true;
     $("musik-ok").disabled = true;
-    $("musik-text").disabled = false;
+    $("musik-korrektur").open = false;
     $("musik-balken").hidden = false;
     $("musik-balken").value = 0;
     status("Ich höre mir „" + datei.name + "“ an …");
@@ -80,8 +80,7 @@ window.PG = window.PG || {};
   async function textServerSuchen() {
     let bereit = false;
     try { bereit = location.protocol !== "file:" && (await (await fetch("/api/text")).json()).bereit; } catch (e) { /* kein lokaler Server */ }
-    $("musik-text").hidden = !bereit;
-    $("musik-text-hinweis").hidden = bereit;
+    $("musik-text-feld").hidden = !bereit;
   }
 
   function alsRohton(beginn) {
@@ -94,15 +93,18 @@ window.PG = window.PG || {};
     return roh;
   }
 
+  // Läuft nach „Weiter“, wenn das Häkchen gesetzt ist, und öffnet danach den nächsten Schritt.
   async function textErkennen() {
-    const nummer = lauf, knopf = $("musik-text");
+    const nummer = lauf;
     const anfang = Math.max(0, ergebnis.takte[von].zeit - 1), ende = Math.min(ton.length / A.RATE, ergebnis.ende);
     const stuecke = [];
     for (let t = anfang; t < ende - 1; t += SCHRITT) stuecke.push(t);
     const funde = [];
     let naechstes = 0, fertig = 0;
     const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten. Das dauert etwa so lange wie das Lied."); };
-    knopf.disabled = true;
+    spielen(false);
+    $("musik-ok").disabled = true;
+    $("musik-ergebnis").hidden = true;
     $("musik-balken").hidden = false;
     $("musik-balken").value = 0;
     melden();
@@ -126,14 +128,18 @@ window.PG = window.PG || {};
       await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
       if (nummer !== lauf) return;
       woerter = saeubern(funde.flat());
-      zeichnen();
-      status(woerter.length ? woerter.length + " Wörter gehört. Verbessern kannst du sie im nächsten Schritt." : "Ich höre in dieser Aufnahme keinen Gesang.");
+      if (woerter.length) { dialog.close("ok"); return; }
+      woerter = null;
+      status("Ich höre in dieser Aufnahme keinen Gesang. „Weiter“ geht es ohne Text.");
     } catch (fehler) {
       abbruch.abort();
-      if (nummer === lauf) status(fehler.message || "Die Texterkennung ist fehlgeschlagen.");
-    } finally {
-      if (nummer === lauf) { knopf.disabled = false; $("musik-balken").hidden = true; }
+      if (nummer !== lauf) return;
+      status((fehler.message || "Die Texterkennung ist fehlgeschlagen.") + " „Weiter“ geht es ohne Text.");
     }
+    $("musik-text").checked = false;
+    $("musik-ok").disabled = false;
+    $("musik-ergebnis").hidden = false;
+    $("musik-balken").hidden = true;
   }
   let abbruch = null;
 
@@ -169,7 +175,7 @@ window.PG = window.PG || {};
 
   function zeichnen() {
     const liste = $("musik-teile");
-    const oben = liste.scrollTop, gesetzt = woerterMitSchlag();
+    const oben = liste.scrollTop;
     liste.replaceChildren();
     ergebnis.teile.forEach(function (teil) {
       const kasten = el("div", "musik-teil");
@@ -183,8 +189,6 @@ window.PG = window.PG || {};
       const takte = el("div", "musik-takte");
       for (let i = teil.start; i < teil.start + teil.laenge; i++) takte.appendChild(taktKnopf(i));
       kasten.append(wahl, takte);
-      const text = gesetzt && textZwischen(gesetzt, teil.start, teil.start + teil.laenge);
-      if (text) kasten.appendChild(el("p", "musik-worte", text));
       liste.appendChild(kasten);
     });
     liste.scrollTop = oben;
@@ -192,7 +196,7 @@ window.PG = window.PG || {};
     $("musik-tempo").textContent = Math.round(ergebnis.bpm) + " Schläge pro Minute";
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
-    status("„" + datei.name + "“: " + (bis - von + 1) + " Takte. Hör kurz hinein und prüfe, ob der Klick auf der „1“ liegt.");
+    status("„" + datei.name + "“: " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
     $("musik-ok").disabled = false;
     aktiv = -1;
     auswahlZeigen();
@@ -388,7 +392,11 @@ window.PG = window.PG || {};
   $("musik-akkorde").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); this.blur(); }
   });
-  $("musik-text").addEventListener("click", textErkennen);
+  $("musik-ok").addEventListener("click", function (e) {
+    if ($("musik-text-feld").hidden || !$("musik-text").checked) return;
+    e.preventDefault();
+    textErkennen();
+  });
   $("musik-teilen").addEventListener("click", teilen);
   $("musik-verbinden").addEventListener("click", verbinden);
   $("musik-von").addEventListener("click", function () { von = gewaehlt; bis = Math.max(bis, von); zeichnen(); });

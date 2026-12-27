@@ -10,16 +10,29 @@
 <body>
 
 <header class="kopf">
-  <button type="button" id="btn-menue" class="knopf" aria-expanded="false" aria-controls="editor">☰ Bearbeiten</button>
   <h1>📋 Partitur-Generator</h1>
-  <nav aria-label="Datei und Anzeige">
-    <button type="button" id="btn-import" class="knopf">Lied einfügen</button>
-    <button type="button" id="btn-musik" class="knopf">Aus Musikdatei</button>
-    <button type="button" id="btn-oeffnen" class="knopf">Öffnen</button>
-    <button type="button" id="btn-speichern" class="knopf">Speichern</button>
-    <button type="button" id="btn-drucken" class="knopf">Drucken</button>
-    <button type="button" id="btn-animation" class="knopf">Mitspiel-Animation</button>
+  <nav id="hauptmenue" aria-label="Datei und Anzeige">
+    <details class="menue">
+      <summary class="knopf">Neues Lied ▾</summary>
+      <div class="menue-liste">
+        <button type="button" id="btn-musik">Aus Musikdatei</button>
+        <button type="button" id="btn-import">Aus Liedtext mit Akkorden</button>
+        <button type="button" id="btn-neu">Leer beginnen</button>
+        <button type="button" id="btn-beispiel">Beispiel ansehen</button>
+        <button type="button" id="btn-oeffnen">Datei öffnen</button>
+      </div>
+    </details>
+    <button type="button" id="btn-menue" class="knopf" aria-pressed="false">Bearbeiten</button>
+    <span class="abstand"></span>
+    <button type="button" id="btn-animation" class="knopf">Mitspielen</button>
     <button type="button" id="btn-tafel" class="knopf knopf-haupt">Tafel</button>
+    <details class="menue menue-rechts">
+      <summary class="knopf">Mehr ▾</summary>
+      <div class="menue-liste">
+        <button type="button" id="btn-speichern">Speichern</button>
+        <button type="button" id="btn-drucken">Drucken</button>
+      </div>
+    </details>
   </nav>
   <input type="file" id="datei-oeffnen" accept=".json,application/json" hidden>
 </header>
@@ -27,9 +40,30 @@
 <div class="arbeitsflaeche">
 
   <aside id="editor" hidden>
-    <details open>
-      <summary>1. Lied</summary>
-      <label class="feld">Titel <input type="text" id="lied-titel" placeholder="z. B. Mein Lied"></label>
+    <label class="feld">Titel <input type="text" id="lied-titel" placeholder="z. B. Mein Lied"></label>
+    <details name="bearbeiten">
+      <summary>Stimmen</summary>
+      <div id="stimmen-liste"></div>
+      <div class="knopfreihe">
+        <button type="button" id="btn-stimme-neu" class="knopf knopf-klein">+ Stimme</button>
+        <button type="button" id="btn-akkorde" class="knopf knopf-klein">Akkordstimmen …</button>
+      </div>
+      <p class="hinweis">Fertige Muster gibt es, wenn du in der Partitur links auf ein Instrument tippst.</p>
+    </details>
+    <details name="bearbeiten">
+      <summary>Abschnitte und Text</summary>
+      <div id="bausteine-liste"></div>
+      <div class="feldreihe neuer-baustein">
+        <label class="feld">Neuer Abschnitt <select id="neu-typ"></select></label>
+        <label class="feld">Takte <input type="number" id="neu-laenge" min="1" max="64" value="4"></label>
+        <button type="button" id="btn-baustein-neu" class="knopf knopf-klein">+ Anlegen</button>
+      </div>
+      <h3>Reihenfolge</h3>
+      <ol id="ablauf-liste"></ol>
+      <div id="ablauf-neu" class="knopfreihe"></div>
+    </details>
+    <details name="bearbeiten">
+      <summary>Einstellungen</summary>
       <div class="feldreihe">
         <label class="feld">Taktart
           <select id="lied-taktart"><option>2/4</option><option>3/4</option><option>4/4</option></select>
@@ -41,8 +75,8 @@
           <select id="lied-zeile"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option></select>
         </label>
       </div>
-      <label class="feld" title="Bestimmt, ob Halbtöne mit ♯ oder ♭ heißen">Tonart <select id="lied-tonart"></select></label>
       <label class="feld" id="feld-auftakt-text">Text im Auftakt <input type="text" id="lied-auftakt-text" placeholder="z. B. Es"></label>
+      <label class="feld" title="Bestimmt, ob Halbtöne mit ♯ oder ♭ heißen">Tonart <select id="lied-tonart"></select></label>
       <label class="feld">Ansicht
         <select id="lied-ansicht">
           <option value="ausgeschrieben">ausgeschrieben (alles nacheinander)</option>
@@ -51,36 +85,14 @@
       </label>
       <label class="haken"><input type="checkbox" id="lied-tonname"> Tonnamen in den Kästchen</label>
       <label class="haken"><input type="checkbox" id="lied-neue-zeile"> Jeder Abschnitt beginnt in einer neuen Zeile</label>
-      <button type="button" id="btn-neu" class="knopf knopf-klein">Neues, leeres Lied</button>
-    </details>
-    <details open>
-      <summary>2. Stimmen</summary>
-      <div id="stimmen-liste"></div>
-      <button type="button" id="btn-stimme-neu" class="knopf knopf-klein">+ Stimme</button>
-    </details>
-    <details open>
-      <summary>3. Bausteine</summary>
-      <div id="bausteine-liste"></div>
-      <div class="feldreihe neuer-baustein">
-        <label class="feld">Neuer Baustein <select id="neu-typ"></select></label>
-        <label class="feld">Takte <input type="number" id="neu-laenge" min="1" max="64" value="4"></label>
-        <button type="button" id="btn-baustein-neu" class="knopf knopf-klein">+ Anlegen</button>
-      </div>
-    </details>
-    <details open>
-      <summary>4. Ablauf</summary>
-      <ol id="ablauf-liste"></ol>
-      <div id="ablauf-neu" class="knopfreihe"></div>
     </details>
   </aside>
 
   <main>
-    <div class="werkzeuge" id="werkzeuge">
+    <div class="werkzeuge" id="werkzeuge" hidden>
       <div id="toene" class="toene" role="group" aria-label="Ton wählen"></div>
-      <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-pressed="false">♯/♭ Halbtöne</button>
-      <button type="button" id="btn-akkorde" class="knopf knopf-klein">Akkordstimmen …</button>
+      <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-expanded="false">weitere Töne</button>
       <button type="button" id="btn-radierer" class="knopf knopf-klein" aria-pressed="false">Radierer</button>
-      <span class="hinweis">Kästchen antippen oder darüberwischen. Instrument links antippen für fertige Muster.</span>
       <span class="abstand"></span>
       <button type="button" id="btn-zurueck" class="knopf knopf-klein">↶ Rückgängig</button>
       <button type="button" id="btn-vor" class="knopf knopf-klein" aria-label="Wiederholen">↷</button>
@@ -120,19 +132,22 @@
       <textarea id="import-text" spellcheck="false" aria-label="Liedtext mit Akkorden" placeholder="[Strophe 1]&#10;C            G&#10;Hier steht die ers-te Zei-le&#10;Am           F&#10;und hier die zwei-te&#10;&#10;[Refrain]&#10;C   G   Am   F&#10;La la la la"></textarea>
       <div>
         <label class="feld">Titel <input type="text" id="import-titel"></label>
-        <div class="feldreihe">
-          <label class="feld">Taktart <select id="import-taktart"><option>4/4</option><option>3/4</option><option>2/4</option></select></label>
-          <label class="feld">Länge einer Textzeile
-            <select id="import-takte"><option value="0">automatisch</option><option value="1">1 Takt</option><option value="2">2 Takte</option><option value="4">4 Takte</option><option value="8">8 Takte</option></select>
-          </label>
-        </div>
         <label class="feld">Boomwhackers spielen
           <select id="import-stimmen"><option value="grundton">den Grundton (eine Stimme)</option><option value="dreiklang">den ganzen Akkord (drei Stimmen)</option></select>
         </label>
-        <div class="feldreihe">
-          <label class="feld">Rhythmus <select id="import-rhythmus"><option value="eins">auf Schlag 1</option><option value="halbe">auf Schlag 1 und 3</option><option value="alle">auf jedem Schlag</option></select></label>
-          <label class="feld">Tonhöhe ändern <select id="import-transponieren"></select></label>
-        </div>
+        <details class="mehr">
+          <summary>Weitere Optionen</summary>
+          <div class="feldreihe">
+            <label class="feld">Taktart <select id="import-taktart"><option>4/4</option><option>3/4</option><option>2/4</option></select></label>
+            <label class="feld">Länge einer Textzeile
+              <select id="import-takte"><option value="0">automatisch</option><option value="1">1 Takt</option><option value="2">2 Takte</option><option value="4">4 Takte</option><option value="8">8 Takte</option></select>
+            </label>
+          </div>
+          <div class="feldreihe">
+            <label class="feld">Rhythmus <select id="import-rhythmus"><option value="eins">auf Schlag 1</option><option value="halbe">auf Schlag 1 und 3</option><option value="alle">auf jedem Schlag</option></select></label>
+            <label class="feld">Tonhöhe ändern <select id="import-transponieren"></select></label>
+          </div>
+        </details>
         <div id="import-vorschau" class="import-vorschau" aria-live="polite"></div>
       </div>
     </div>
@@ -146,7 +161,7 @@
 <dialog id="dialog-akkorde" class="dialog dialog-breit">
   <form method="dialog">
     <h2>Akkordstimmen</h2>
-    <p>Die App schreibt passende Töne in die Boomwhacker-Stimmen. Prüfe zuerst die Akkorde: Ein Feld zwischen den Strichen ist ein Takt, „–“ heißt Pause. Ein leeres Feld lässt den Baustein unverändert. Tonart: <span id="akkorde-tonart"></span>.</p>
+    <p>Die App schreibt passende Töne in die Boomwhacker-Stimmen. Prüfe zuerst die Akkorde: Ein Feld zwischen den Strichen ist ein Takt, „–“ heißt Pause. Ein leeres Feld lässt den Abschnitt unverändert. Tonart: <span id="akkorde-tonart"></span>.</p>
     <div class="import-spalten">
       <div id="akkorde-bausteine" class="akkorde-bausteine"></div>
       <div>
@@ -193,17 +208,18 @@
     <p id="musik-status" role="status"></p>
     <div id="musik-ergebnis" hidden>
       <div class="musik-werkzeug">
-        <button type="button" id="musik-spielen" class="knopf knopf-haupt">▶ Anhören</button>
-        <label class="haken"><input type="checkbox" id="musik-klick" checked> Klick auf der „1“</label>
+        <button type="button" id="musik-spielen" class="knopf">▶ Anhören</button>
+        <strong>Sitzt der Klick auf der „1“?</strong>
+      </div>
+      <details class="mehr" id="musik-korrektur">
+      <summary>Etwas korrigieren</summary>
+      <div class="musik-werkzeug">
         <span id="musik-tempo"></span>
         <button type="button" id="musik-halb" class="knopf knopf-klein" title="Doppelt so lange Takte">halb so schnell</button>
         <button type="button" id="musik-doppelt" class="knopf knopf-klein" title="Halb so lange Takte">doppelt so schnell</button>
         <select id="musik-taktart" aria-label="Taktart"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select>
         <button type="button" id="musik-eins" class="knopf knopf-klein">„1“ einen Schlag später</button>
-      </div>
-      <div class="musik-werkzeug">
-        <button type="button" id="musik-text" class="knopf" hidden>Liedtext heraushören</button>
-        <small id="musik-text-hinweis" hidden>Den Liedtext erkennt die App nur, wenn sie auf deinem Computer über „Partitur-Generator starten“ läuft.</small>
+        <label class="haken"><input type="checkbox" id="musik-klick" checked> Klick hören</label>
       </div>
       <div id="musik-teile" class="musik-teile"></div>
       <div class="musik-werkzeug">
@@ -214,10 +230,12 @@
         <button type="button" id="musik-bis" class="knopf knopf-klein">Partitur endet hier</button>
         <small id="musik-gilt"></small>
       </div>
+      </details>
+      <label class="haken" id="musik-text-feld" hidden><input type="checkbox" id="musik-text"> Liedtext heraushören (dauert etwa so lange wie das Lied)</label>
     </div>
     <div class="knopfreihe rechts">
       <button type="submit" value="abbrechen" class="knopf" formnovalidate>Abbrechen</button>
-      <button type="submit" value="ok" id="musik-ok" class="knopf knopf-haupt" disabled>Weiter zu Text und Stimmen</button>
+      <button type="submit" value="ok" id="musik-ok" class="knopf knopf-haupt" disabled>Weiter</button>
     </div>
   </form>
 </dialog>
@@ -228,7 +246,9 @@
     <div id="buehne-video" class="buehne-video"></div>
     <button type="button" id="anim-tippfeld" class="tippfeld" hidden>Bei jeder „1“ hier tippen<span id="anim-tippzahl">0</span></button>
 
-    <section id="anim-musik" class="anim-musik" aria-label="Musik einrichten">
+    <section id="anim-musik" class="anim-musik" aria-label="Einstellungen" hidden>
+      <details class="mehr" name="anim" id="anim-musikteil" open>
+      <summary>Musik und Tempo</summary>
       <label class="feld">Musik
         <select id="anim-quelle"><option value="metronom">ohne Musik (festes Tempo)</option><option value="datei">eigene Musikdatei</option><option value="youtube">YouTube-Video</option></select>
       </label>
@@ -251,23 +271,30 @@
         </div>
         <small id="anim-anker"></small>
       </div>
+      </details>
+      <details class="mehr" name="anim">
+        <summary>Darstellung</summary>
+        <label class="feld">Stil <select id="anim-stil" class="anim-wahl"><option value="fallend">Töne fallen von oben</option><option value="laufend">Töne laufen von der Seite</option></select></label>
+        <label class="feld">Vorschau <select id="anim-vorlauf" class="anim-wahl"><option value="1">1 Takt voraus</option><option value="2" selected>2 Takte voraus</option><option value="3">3 Takte voraus</option><option value="4">4 Takte voraus</option></select></label>
+      </details>
+      <details class="mehr" name="anim">
+        <summary>Üben</summary>
+        <label class="feld">Springen <select id="anim-sprung" class="anim-wahl"></select></label>
+        <label class="feld">Übetempo <select id="anim-tempo" class="anim-wahl"><option value="0.5">50 %</option><option value="0.75">75 %</option><option value="1" selected>100 %</option></select></label>
+        <label class="feld">Stimmen <select id="anim-stimme" class="anim-wahl"></select></label>
+        <label class="feld">Zusätzlich hören <select id="anim-klang" class="anim-wahl"><option value="stumm">nichts</option><option value="klick">Klick</option><option value="toene">Klick und Töne</option></select></label>
+      </details>
+      <button type="button" id="anim-aufnahme" class="knopf knopf-klein">Als Video speichern</button>
       <p id="anim-status" role="status"></p>
     </section>
 
     <div class="anim-leiste">
       <button type="button" id="anim-spielen" class="knopf knopf-haupt">▶ Start</button>
-      <button type="button" id="anim-anfang" class="knopf">Von vorn</button>
       <input type="range" id="anim-position" min="0" step="1" value="0" aria-label="Position im Lied">
-      <select id="anim-sprung" aria-label="Zu Abschnitt springen"></select>
-      <select id="anim-stil" aria-label="Stil"><option value="fallend">Fallend</option><option value="laufend">Seitlich laufend</option></select>
-      <select id="anim-vorlauf" aria-label="Vorschau"><option value="1">1 Takt voraus</option><option value="2" selected>2 Takte voraus</option><option value="3">3 Takte voraus</option><option value="4">4 Takte voraus</option></select>
-      <select id="anim-tempo" aria-label="Übetempo"><option value="0.5">50 % Tempo</option><option value="0.75">75 % Tempo</option><option value="1" selected>100 % Tempo</option></select>
-      <select id="anim-stimme" aria-label="Stimmen"></select>
-      <select id="anim-klang" aria-label="Kontrollklang"><option value="stumm">Ohne Klick</option><option value="klick">Mit Klick</option><option value="toene">Klick und Töne</option></select>
-      <button type="button" id="anim-musik-knopf" class="knopf">Musik</button>
-      <button type="button" id="anim-aufnahme" class="knopf">Als Video speichern</button>
+      <button type="button" id="anim-musik-knopf" class="knopf" aria-expanded="false" aria-controls="anim-musik">Einstellungen</button>
       <button type="button" id="anim-vollbild" class="knopf">Vollbild</button>
       <button type="button" id="anim-schliessen" class="knopf">Schließen</button>
+      <div id="anim-laeuft" class="anim-laeuft" hidden>Die Aufnahme läuft in Echtzeit. Lass dieses Fenster so lange offen. <button type="button" id="anim-abbruch" class="knopf">Aufnahme abbrechen</button></div>
     </div>
   </div>
 </dialog>

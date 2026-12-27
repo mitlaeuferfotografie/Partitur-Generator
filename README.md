@@ -14,6 +14,13 @@ Fachlicher Hintergrund und Entscheidungen stehen in
 [`Konzeptnotiz_Spiel-mit-Partitur_fuer_Code.md`](../Spiel-mit-Partitur/Konzeptnotiz_Spiel-mit-Partitur_fuer_Code.md)
 (im Musikunterricht-Ordner, nicht Teil dieses Repos).
 
+## Bedienung
+
+Zu sehen ist nur die Partitur mit fünf Knöpfen: „Neues Lied“, „Bearbeiten“,
+„Mitspielen“, „Tafel“ und „Mehr“ (Speichern, Drucken). Ändern lässt sich etwas erst
+nach „Bearbeiten“. Dann erscheinen Töne, Radierer, Rückgängig und die Seitenspalte
+mit Stimmen, Abschnitten und Einstellungen.
+
 ## Funktionsumfang
 
 - **Lied einfügen:** Liedtext mit Akkorden (über den Zeilen, als `[C]` im Text
@@ -30,7 +37,7 @@ Fachlicher Hintergrund und Entscheidungen stehen in
   Boomwhacker-Stimmen, im bisherigen oder einem neuen Rhythmus. Die Akkorde kommen
   aus dem Import oder werden aus den Grundtönen erraten und lassen sich ändern
 - **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
-  wird erkannt und lässt sich unter „1. Lied“ festlegen
+  wird erkannt und lässt sich unter „Bearbeiten“ → „Einstellungen“ festlegen
 - Kästchen antippen oder darüberwischen, fertige Begleitmuster über das
   Instrument links, Rückgängig/Wiederholen (Strg+Z / Strg+Y)
 - Punkt-, Schwebe- und Bewegungsklang mit Anschlag und Stopp: Bei Schwebe- und
