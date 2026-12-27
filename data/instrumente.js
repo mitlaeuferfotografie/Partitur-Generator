@@ -28,7 +28,7 @@ window.PG.INSTRUMENTE = [
   { id: "klangstaebe_holz", name: "Klangstäbe Holz / Bassstäbe", kurz: "Klst.", symbol: "klangstaebe_holz.svg", klangart: "punkt" },
   { id: "holzblocktrommel", name: "Holzblocktrommel", kurz: "Hbtr.", symbol: "holzblocktrommel.svg", klangart: "punkt" },
   { id: "roehrentrommel", name: "Röhrentrommel", kurz: "Rhtr.", symbol: "roehrentrommel.svg", klangart: "punkt" },
-  { id: "ruehrtrommel", name: "Rührtrommel", kurz: "Rütr.", symbol: "ruehrtrommel.svg", klangart: "punkt" },
+  { id: "ruehrtrommel", name: "Rührtrommel", kurz: "Rütr.", symbol: "ruehrtrommel.svg", klangart: "bewegung" },
   { id: "pauke", name: "Pauke", kurz: "Pk.", symbol: "pauke.svg", klangart: "punkt" },
   { id: "rassel", name: "Rassel", kurz: "Ras.", symbol: "rassel.svg", klangart: "bewegung" },
   { id: "cabasa", name: "Cabasa", kurz: "Cab.", symbol: "cabasa.svg", klangart: "bewegung" },
@@ -38,7 +38,8 @@ window.PG.INSTRUMENTE = [
   { id: "vibraslap", name: "Vibraslap", kurz: "Vibr.", symbol: "vibraslap.svg", klangart: "bewegung" },
   { id: "glockenspiel", name: "Glockenspiel", kurz: "Glsp.", symbol: "glockenspiel.svg", klangart: "schwebe" },
   { id: "metallophon", name: "Metallophon", kurz: "Mtph.", symbol: "metallophon.svg", klangart: "schwebe" },
-  { id: "xylophon", name: "Xylophon", kurz: "Xyl.", symbol: "xylophon.svg", klangart: "punkt" }
+  { id: "xylophon", name: "Xylophon", kurz: "Xyl.", symbol: "xylophon.svg", klangart: "punkt" },
+  { id: "agogo", name: "Agogo", kurz: "Ago.", symbol: "agogo.svg", klangart: "punkt" }
 ];
 
 window.PG.instrumentById = function (id) {

@@ -1,0 +1,899 @@
+// Mitspiel-Animation: Töne fallen oder laufen auf eine Linie zu, synchron zu
+// einer eigenen Musikdatei, einem YouTube-Video oder einem Metronom.
+window.PG = window.PG || {};
+
+(function () {
+  "use strict";
+  const PG = window.PG;
+  const M = PG.Model;
+  const el = PG.el;
+  const $ = function (id) { return document.getElementById(id); };
+
+  // ==========================================================================
+  // 1. Zeit: Umrechnung zwischen Schlägen der Partitur und Sekunden der Musik
+  // ==========================================================================
+
+  // Schlag 0 ist der Anfang der Partitur (mit Auftakt). Getippt und eingestellt
+  // wird immer die „1“ des ersten vollen Taktes.
+  function zeitplan(sync, vpt, auftakt) {
+    const proTakt = vpt * 60 / sync.bpm;
+    const anker = sync.anker;
+
+    function taktZeit(k) {
+      if (!anker) return sync.start + k * proTakt;
+      const n = anker.length;
+      const i = Math.min(n - 2, Math.max(0, Math.floor(k)));
+      if (k >= 0 && k <= n - 1) return anker[i] + (k - i) * (anker[i + 1] - anker[i]);
+      return k < 0 ? anker[0] + k * proTakt : anker[n - 1] + (k - n + 1) * proTakt;
+    }
+    function zeitTakt(t) {
+      if (!anker) return (t - sync.start) / proTakt;
+      const n = anker.length;
+      if (t <= anker[0]) return (t - anker[0]) / proTakt;
+      if (t >= anker[n - 1]) return n - 1 + (t - anker[n - 1]) / proTakt;
+      const i = anker.findIndex(function (a, k) { return t < anker[k + 1]; });
+      return i + (t - anker[i]) / (anker[i + 1] - anker[i]);
+    }
+    return {
+      zeit: function (schlag) { return taktZeit((schlag - auftakt) / vpt); },
+      schlag: function (zeit) { return zeitTakt(zeit) * vpt + auftakt; }
+    };
+  }
+
+  // Macht aus getippten Taktanfängen Tempo und Start. Gleichmäßige Musik wird
+  // geglättet; schwankt das Tempo, bleiben die einzelnen Taktanfänge erhalten.
+  function tippenAuswerten(zeiten, vpt) {
+    if (zeiten.length < 2) return null;
+    const abstaende = zeiten.slice(1).map(function (t, i) { return t - zeiten[i]; });
+    const mitte = abstaende.slice().sort(function (a, b) { return a - b; })[Math.floor(abstaende.length / 2)];
+    const punkte = [{ k: 0, t: zeiten[0] }];
+    abstaende.forEach(function (d, i) {
+      const schritt = Math.round(d / mitte); // 2 = ein Takt wurde ausgelassen, 0 = doppelt getippt
+      if (schritt > 0) punkte.push({ k: punkte[punkte.length - 1].k + schritt, t: zeiten[i + 1] });
+    });
+    const n = punkte.length;
+    const mk = punkte.reduce(function (s, p) { return s + p.k; }, 0) / n;
+    const mt = punkte.reduce(function (s, p) { return s + p.t; }, 0) / n;
+    const oben = punkte.reduce(function (s, p) { return s + (p.k - mk) * (p.t - mt); }, 0);
+    const unten = punkte.reduce(function (s, p) { return s + (p.k - mk) * (p.k - mk); }, 0);
+    const proTakt = oben / unten;
+    const start = mt - mk * proTakt;
+    const abweichung = Math.max.apply(null, punkte.map(function (p) { return Math.abs(p.t - start - p.k * proTakt); }));
+    const ergebnis = { bpm: Math.round(vpt * 60 / proTakt * 100) / 100, start: Math.round(start * 1000) / 1000, anker: null };
+    if (n >= 6 && abweichung > 0.12) {
+      const anker = [];
+      punkte.forEach(function (p, i) {
+        if (i) {
+          const q = punkte[i - 1];
+          for (let k = q.k + 1; k < p.k; k++) anker.push(q.t + (p.t - q.t) * (k - q.k) / (p.k - q.k));
+        }
+        anker.push(p.t);
+      });
+      // Leichtes Glätten nimmt das Zittern des Tippens heraus.
+      ergebnis.anker = anker.map(function (t, i) {
+        const wert = i === 0 || i === anker.length - 1 ? t : (anker[i - 1] + 2 * t + anker[i + 1]) / 4;
+        return Math.round(wert * 1000) / 1000;
+      });
+      ergebnis.start = ergebnis.anker[0];
+    }
+    return ergebnis;
+  }
+
+  // ==========================================================================
+  // 2. Stück: alles, was gezeichnet wird, auf einer durchgehenden Schlagachse
+  // ==========================================================================
+
+  function baueStueck(lied, nurStimme) {
+    const vpt = M.viertelProTakt(lied.taktart);
+    const stimmen = lied.stimmen.filter(function (s) { return !nurStimme || s.id === nurStimme; });
+    const noten = [], silben = [], abschnitte = [], takte = [];
+    const benutzteToene = new Set();
+    let schlag = 0;
+
+    M.zeitachse(lied).forEach(function (e) {
+      const b = e.baustein;
+      if (!e.istAuftakt) abschnitte.push({ schlag: schlag, name: M.abschnittName(b, e.textIndex) });
+      for (let t = 0; !e.istAuftakt && t < b.laengeViertel; t += vpt) takte.push(schlag + t);
+      stimmen.forEach(function (s) {
+        const zellen = b.zellen[s.id];
+        if (M.klingtNach(s)) {
+          M.bloecke(zellen).forEach(function (x) { noten.push({ schlag: schlag + x.start, dauer: x.ende - x.start, bahn: s.id }); });
+          return;
+        }
+        zellen.forEach(function (z, i) {
+          if (!z.anschlag) return;
+          const bahn = M.istBoomwhacker(s) ? z.anschlag : s.id;
+          if (M.istBoomwhacker(s)) {
+            if (noten.some(function (n) { return n.bahn === bahn && n.schlag === schlag + i; })) return;
+            benutzteToene.add(bahn);
+          }
+          noten.push({ schlag: schlag + i, dauer: 0, bahn: bahn });
+        });
+      });
+      const text = b.texte[e.textIndex];
+      if (text) {
+        text.silben.slice().sort(function (x, y) { return x.position - y.position; }).forEach(function (s, i) {
+          silben.push({ schlag: schlag + s.position, text: s.text, neueZeile: i === 0 || !!s.neueZeile });
+        });
+      }
+      schlag += b.laengeViertel;
+    });
+
+    const bahnen = PG.NOTENREIHE.filter(function (t) { return benutzteToene.has(t); }).map(function (t) {
+      return { id: t, name: PG.NOTENNAMEN[t], farbe: PG.BOOMWHACKER_FARBEN[t] };
+    });
+    stimmen.forEach(function (s) {
+      if (M.istBoomwhacker(s)) return;
+      const bild = new Image();
+      bild.src = "assets/instrumente/" + PG.instrumentById(s.instrument).symbol;
+      bahnen.push({ id: s.id, name: s.name, farbe: "#f1f5f9", bild: bild, klangart: s.klangart });
+    });
+    noten.sort(function (a, b) { return a.schlag - b.schlag; });
+
+    const zeilen = [];
+    silben.forEach(function (s) {
+      if (s.neueZeile || !zeilen.length) zeilen.push([]);
+      zeilen[zeilen.length - 1].push(s);
+    });
+    return {
+      titel: lied.titel, vpt: vpt, laenge: schlag, auftakt: lied.auftaktBaustein ? lied.auftaktBaustein.laengeViertel : 0,
+      noten: noten, silben: silben, zeilen: zeilen, abschnitte: abschnitte, takte: takte, bahnen: bahnen
+    };
+  }
+
+  // ==========================================================================
+  // 3. Zeichnen (hängt nur vom Schlag ab, daher auch für den Videoexport nutzbar)
+  // ==========================================================================
+
+  const GRUND = "#141b2b", LINIE = "#ffffff", LEISE = "#93a1b8";
+  const SCHRIFT = "system-ui, 'Segoe UI', sans-serif";
+
+  function rund(c, x, y, b, h, r) {
+    c.beginPath();
+    c.roundRect(x, y, b, h, Math.max(0, Math.min(r, b / 2, h / 2)));
+  }
+
+  function schreibe(c, text, x, y, groesse, farbe, ausrichtung, fett) {
+    c.font = (fett ? "700 " : "500 ") + groesse + "px " + SCHRIFT;
+    c.textAlign = ausrichtung || "center";
+    c.textBaseline = "middle";
+    c.fillStyle = farbe;
+    c.fillText(text, x, y);
+  }
+
+  // Ein Ton: farbige Kapsel mit Namen, bei Instrumenten heller Kreis mit Symbol.
+  function zeichneTon(c, bahn, x, y, b, h) {
+    rund(c, x - b / 2, y - h / 2, b, h, Math.min(b, h) * 0.32);
+    c.fillStyle = bahn.farbe;
+    c.fill();
+    c.lineWidth = Math.max(2, Math.min(b, h) * 0.05);
+    c.strokeStyle = "rgba(255,255,255,.85)";
+    c.stroke();
+    const kante = Math.min(b, h);
+    if (bahn.bild) {
+      if (bahn.bild.complete && bahn.bild.naturalWidth) c.drawImage(bahn.bild, x - kante * 0.4, y - kante * 0.4, kante * 0.8, kante * 0.8);
+    } else {
+      schreibe(c, bahn.name, x, y + kante * 0.03, kante * 0.56, PG.Render.schriftfarbe(bahn.farbe), "center", true);
+    }
+  }
+
+  function zeichneTreffer(c, bahn, x, y, b, h, alter) {
+    const wachsen = 1 + alter * 0.9;
+    c.globalAlpha = 1 - alter;
+    zeichneTon(c, bahn, x, y, b * (1 + alter * 0.25), h * (1 + alter * 0.25));
+    rund(c, x - b * wachsen / 2, y - h * wachsen / 2, b * wachsen, h * wachsen, h * 0.35);
+    c.lineWidth = 5;
+    c.strokeStyle = bahn.farbe;
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+
+  const TREFFER_DAUER = 0.45; // in Schlägen
+
+  function zeichneFallend(c, W, H, s, schlag, vorlauf) {
+    const linie = H * 0.7;
+    const oben = H * 0.1;
+    const proSchlag = (linie - oben) / vorlauf;
+    const breite = Math.min(W * 0.94 / s.bahnen.length, W * 0.13);
+    const links = (W - breite * s.bahnen.length) / 2;
+    const tonB = breite * 0.72;
+    const tonH = Math.min(tonB, H * 0.105, proSchlag * 0.86);
+
+    c.save();
+    c.beginPath();
+    c.rect(0, oben, W, H - oben);
+    c.clip();
+    s.bahnen.forEach(function (bahn, i) {
+      c.fillStyle = i % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.075)";
+      c.fillRect(links + i * breite, oben, breite, linie - oben + tonH);
+    });
+    s.takte.forEach(function (t) {
+      const y = linie - (t - schlag) * proSchlag;
+      if (y < oben || y > linie) return;
+      c.fillStyle = "rgba(255,255,255,.28)";
+      c.fillRect(links, y - 1, breite * s.bahnen.length, 2);
+    });
+
+    c.fillStyle = LINIE;
+    c.fillRect(links - 12, linie - 3, breite * s.bahnen.length + 24, 6);
+
+    const treffer = [];
+    s.noten.forEach(function (n) {
+      const bis = n.schlag - schlag;
+      if (bis > vorlauf + 1 || bis + Math.max(n.dauer, TREFFER_DAUER) < 0) return;
+      const i = s.bahnen.findIndex(function (b) { return b.id === n.bahn; });
+      const x = links + (i + 0.5) * breite;
+      const y = linie - Math.max(0, bis) * proSchlag;
+      if (n.dauer > 1) {
+        const ende = linie - (bis + n.dauer) * proSchlag + tonH * 0.6;
+        c.globalAlpha = 0.5;
+        c.fillStyle = s.bahnen[i].farbe;
+        rund(c, x - tonB * 0.16, ende, tonB * 0.32, Math.max(0, y - ende), tonB * 0.16);
+        c.fill();
+        c.globalAlpha = 1;
+      }
+      if (bis > 0 || bis + n.dauer > TREFFER_DAUER) zeichneTon(c, s.bahnen[i], x, y, tonB, tonH);
+      if (bis <= 0 && -bis < TREFFER_DAUER) treffer.push([i, x, -bis / TREFFER_DAUER]);
+    });
+    treffer.forEach(function (t) { zeichneTreffer(c, s.bahnen[t[0]], t[1], linie, tonB, tonH, t[2]); });
+    c.restore();
+
+    s.bahnen.forEach(function (bahn, i) {
+      const x = links + (i + 0.5) * breite, y = linie + tonH * 0.5 + H * 0.05;
+      const h = H * 0.055;
+      if (bahn.bild) schreibe(c, bahn.name.length > 13 ? bahn.name.slice(0, 12) + "…" : bahn.name, x, y, Math.min(H * 0.026, breite * 0.15), "#fff");
+      else {
+        rund(c, x - tonB * 0.4, y - h / 2, tonB * 0.8, h, h * 0.3);
+        c.fillStyle = bahn.farbe;
+        c.fill();
+        schreibe(c, bahn.name, x, y + 1, h * 0.68, PG.Render.schriftfarbe(bahn.farbe), "center", true);
+      }
+    });
+    zeichneKaraoke(c, W, H, s, schlag);
+  }
+
+  function zeichneKaraoke(c, W, H, s, schlag) {
+    let i = -1;
+    s.zeilen.forEach(function (z, k) { if (z[0].schlag <= schlag + 1.5) i = k; });
+    [s.zeilen[Math.max(0, i)], s.zeilen[Math.max(0, i) + 1]].forEach(function (zeile, reihe) {
+      if (!zeile || (i < 0 && zeile[0].schlag - schlag > 4 * s.vpt)) return;
+      let groesse = H * (reihe ? 0.032 : 0.05);
+      const teile = zeile.map(function (x) { return x.text.endsWith("-") ? x.text.slice(0, -1) : x.text + " "; });
+      c.font = (reihe ? "500 " : "700 ") + groesse + "px " + SCHRIFT;
+      const gesamt = c.measureText(teile.join("")).width;
+      if (gesamt > W * 0.92) groesse *= W * 0.92 / gesamt;
+      c.font = (reihe ? "500 " : "700 ") + groesse + "px " + SCHRIFT;
+      let x = (W - c.measureText(teile.join("").trimEnd()).width) / 2;
+      const y = H * (reihe ? 0.955 : 0.89);
+      teile.forEach(function (teil, k) {
+        const farbe = reihe ? LEISE : zeile[k].schlag <= schlag ? "#ffd84d" : "#fff";
+        schreibe(c, teil, x, y, groesse, farbe, "left", !reihe);
+        x += c.measureText(teil).width;
+      });
+    });
+  }
+
+  function zeichneLaufend(c, W, H, s, schlag, vorlauf) {
+    const linie = W * 0.2;
+    const proSchlag = (W - linie) / vorlauf;
+    const oben = H * 0.13;
+    const hatText = s.silben.length > 0;
+    const hoehe = Math.min((H * (hatText ? 0.83 : 0.92) - oben) / s.bahnen.length, H * 0.19);
+    const unten = oben + hoehe * s.bahnen.length;
+    const ton = Math.min(hoehe * 0.8, proSchlag * 0.86);
+    // Hohe Töne stehen oben, wie in Noten; Instrumente darunter.
+    const toene = s.bahnen.filter(function (b) { return !b.bild; }).reverse();
+    const bahnen = toene.concat(s.bahnen.filter(function (b) { return b.bild; }));
+    const zeileVon = function (id) { return bahnen.findIndex(function (b) { return b.id === id; }); };
+
+    bahnen.forEach(function (bahn, i) {
+      c.fillStyle = i % 2 ? "rgba(255,255,255,.035)" : "rgba(255,255,255,.075)";
+      c.fillRect(0, oben + i * hoehe, W, hoehe);
+    });
+    s.takte.forEach(function (t) {
+      const x = linie + (t - schlag) * proSchlag;
+      if (x < linie || x > W) return;
+      c.fillStyle = "rgba(255,255,255,.28)";
+      c.fillRect(x - 1, oben, 2, unten - oben);
+    });
+
+    s.noten.forEach(function (n) {
+      const bis = n.schlag - schlag;
+      if (bis > vorlauf + 1 || bis + Math.max(n.dauer, TREFFER_DAUER) < 0) return;
+      const i = zeileVon(n.bahn);
+      const x = linie + Math.max(0, bis) * proSchlag, y = oben + (i + 0.5) * hoehe;
+      if (n.dauer > 1) {
+        const ende = linie + (bis + n.dauer) * proSchlag - ton * 0.6;
+        c.globalAlpha = 0.5;
+        c.fillStyle = bahnen[i].farbe;
+        rund(c, x, y - ton * 0.15, Math.max(0, ende - x), ton * 0.3, ton * 0.15);
+        c.fill();
+        c.globalAlpha = 1;
+      }
+      if (bis > 0 || bis + n.dauer > TREFFER_DAUER) zeichneTon(c, bahnen[i], x, y, ton, ton);
+      if (bis <= 0 && -bis < TREFFER_DAUER) zeichneTreffer(c, bahnen[i], x, y, ton, ton, -bis / TREFFER_DAUER);
+    });
+
+    c.fillStyle = LINIE;
+    c.fillRect(linie - 3, oben - 12, 6, unten - oben + 24);
+    bahnen.forEach(function (bahn, i) {
+      const y = oben + (i + 0.5) * hoehe, h = Math.min(hoehe * 0.6, H * 0.08), x = W * 0.02;
+      if (bahn.bild) {
+        c.fillStyle = bahn.farbe;
+        rund(c, x, y - h / 2, h, h, h * 0.25);
+        c.fill();
+        if (bahn.bild.complete && bahn.bild.naturalWidth) c.drawImage(bahn.bild, x + h * 0.1, y - h * 0.4, h * 0.8, h * 0.8);
+        schreibe(c, bahn.name.length > 13 ? bahn.name.slice(0, 12) + "…" : bahn.name, x + h * 1.15, y, H * 0.022, "#fff", "left");
+      } else {
+        rund(c, x, y - h / 2, W * 0.07, h, h * 0.25);
+        c.fillStyle = bahn.farbe;
+        c.fill();
+        schreibe(c, bahn.name, x + W * 0.035, y + 1, h * 0.62, PG.Render.schriftfarbe(bahn.farbe), "center", true);
+      }
+    });
+
+    const textGroesse = Math.min(H * 0.052, proSchlag * 0.3);
+    s.silben.forEach(function (x) {
+      const bis = x.schlag - schlag;
+      if (bis > vorlauf || bis < -vorlauf * 0.25) return;
+      const jetzt = bis <= 0.05;
+      c.globalAlpha = bis < 0 ? Math.max(0, 1 + bis / (vorlauf * 0.22)) : 1;
+      schreibe(c, x.text, linie + bis * proSchlag, unten + H * 0.055, textGroesse, jetzt ? "#ffd84d" : "#fff", "left", true);
+      c.globalAlpha = 1;
+    });
+  }
+
+  function zeichne(c, W, H, s, schlag, opt) {
+    c.fillStyle = GRUND;
+    c.fillRect(0, 0, W, H);
+    if (s.bahnen.length) (opt.stil === "laufend" ? zeichneLaufend : zeichneFallend)(c, W, H, s, schlag, opt.vorlauf * s.vpt);
+
+    let i = -1;
+    s.abschnitte.forEach(function (a, k) { if (a.schlag <= schlag + 0.01) i = k; });
+    const jetzt = s.abschnitte[i], gleich = s.abschnitte[i + 1];
+    schreibe(c, jetzt ? jetzt.name : s.titel || "", W * 0.02, H * 0.05, H * 0.04, "#fff", "left", true);
+    if (gleich && gleich.schlag - schlag <= 2 * s.vpt) {
+      schreibe(c, "gleich: " + gleich.name, W * 0.98, H * 0.05, H * 0.034, "#ffd84d", "right", true);
+    }
+    // Einzähler im letzten Takt vor dem Start
+    if (schlag < 0 && schlag >= -s.vpt) {
+      const offen = schlag + s.vpt;
+      c.globalAlpha = 1 - (offen % 1) * 0.6;
+      schreibe(c, String(Math.floor(offen) + 1), W / 2, H * 0.38, H * 0.36, "#ffd84d", "center", true);
+      c.globalAlpha = 1;
+    }
+  }
+
+  // ==========================================================================
+  // 4. Musikquellen mit gemeinsamer Schnittstelle
+  // ==========================================================================
+
+  let klang = null; // { ctx, summe, mitschnitt }
+  function klangwerk() {
+    if (!klang) {
+      const ctx = new AudioContext();
+      const summe = ctx.createGain();
+      const mitschnitt = ctx.createMediaStreamDestination();
+      summe.connect(ctx.destination);
+      summe.connect(mitschnitt);
+      klang = { ctx: ctx, summe: summe, mitschnitt: mitschnitt };
+    }
+    klang.ctx.resume();
+    return klang;
+  }
+
+  function metronomQuelle() {
+    let basis = 0, seit = null, faktor = 1;
+    const zeit = function () { return seit === null ? basis : basis + (performance.now() - seit) / 1000 * faktor; };
+    return {
+      zeit: zeit,
+      laeuft: function () { return seit !== null; },
+      spielen: function () { seit = performance.now(); },
+      anhalten: function () { basis = zeit(); seit = null; },
+      setzen: function (t) { basis = t; if (seit !== null) seit = performance.now(); },
+      tempo: function (f) { basis = zeit(); if (seit !== null) seit = performance.now(); faktor = f; },
+      fruehestens: -Infinity,
+      ende: function () {}
+    };
+  }
+
+  let musikdatei = null; // zuletzt gewählte Datei; bleibt bis zum Neuladen der Seite bekannt
+
+  function dateiQuelle(datei) {
+    const audio = new Audio(URL.createObjectURL(datei));
+    const k = klangwerk();
+    k.ctx.createMediaElementSource(audio).connect(k.summe);
+    return {
+      zeit: function () { return audio.currentTime; },
+      laeuft: function () { return !audio.paused && !audio.ended; },
+      spielen: function () { return audio.play(); },
+      anhalten: function () { audio.pause(); },
+      setzen: function (t) { audio.currentTime = Math.max(0, t); },
+      tempo: function (f) { audio.playbackRate = f; },
+      fruehestens: 0,
+      bereit: new Promise(function (ja, nein) {
+        audio.addEventListener("canplay", ja, { once: true });
+        audio.addEventListener("error", function () { nein(new Error("Diese Musikdatei kann der Browser nicht abspielen.")); }, { once: true });
+      }),
+      ende: function () { audio.pause(); URL.revokeObjectURL(audio.src); }
+    };
+  }
+
+  let youtubeSkript = null;
+  function youtubeLaden() {
+    if (!youtubeSkript) {
+      youtubeSkript = new Promise(function (ja, nein) {
+        window.onYouTubeIframeAPIReady = ja;
+        const s = el("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        s.onerror = function () { youtubeSkript = null; nein(new Error("YouTube ist gerade nicht erreichbar.")); };
+        document.head.appendChild(s);
+      });
+    }
+    return youtubeSkript;
+  }
+
+  function youtubeId(text) {
+    const m = /(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live)\/)([\w-]{11})/.exec(text) || /^([\w-]{11})$/.exec(text.trim());
+    return m ? m[1] : null;
+  }
+
+  function youtubeQuelle(id) {
+    const halter = el("div");
+    $("buehne-video").replaceChildren(halter);
+    let player = null;
+    const bereit = youtubeLaden().then(function () {
+      return new Promise(function (ja, nein) {
+        player = new window.YT.Player(halter, {
+          host: "https://www.youtube-nocookie.com",
+          videoId: id, width: "100%", height: "100%",
+          playerVars: { playsinline: 1, rel: 0 },
+          events: {
+            onReady: ja,
+            onError: function (e) {
+              const gesperrt = [101, 150, 153].includes(e.data);
+              const fehler = new Error(gesperrt ? "Dieses Video darf nicht in andere Seiten eingebettet werden. Probiere eine andere Fassung des Liedes." : "Das Video wurde nicht gefunden.");
+              nein(fehler);
+              status(fehler.message);
+            }
+          }
+        });
+      });
+    });
+    return {
+      zeit: function () { return player.getCurrentTime() || 0; },
+      laeuft: function () { return player.getPlayerState() === 1; },
+      spielen: function () { player.playVideo(); },
+      anhalten: function () { player.pauseVideo(); },
+      setzen: function (t) { player.seekTo(Math.max(0, t), true); },
+      tempo: function (f) { player.setPlaybackRate(f); },
+      fruehestens: 0,
+      bereit: bereit,
+      ende: function () { if (player && player.destroy) player.destroy(); $("buehne-video").replaceChildren(); }
+    };
+  }
+
+  // Musikspieler melden ihre Zeit in groben Schritten. Diese Uhr läuft dazwischen
+  // gleichmäßig weiter und zieht sanft nach, sonst ruckelt die Bewegung.
+  function glatteUhr() {
+    let wert = 0, zuletzt = 0, roh = null;
+    return function (quelle, faktor) {
+      const jetzt = performance.now();
+      const gemeldet = quelle.zeit();
+      if (!quelle.laeuft()) {
+        wert = roh = gemeldet;
+      } else {
+        wert += (jetzt - zuletzt) / 1000 * faktor;
+        if (gemeldet !== roh) {
+          const fehler = gemeldet - wert;
+          wert += Math.abs(fehler) > 0.3 ? fehler : fehler * 0.08;
+          roh = gemeldet;
+        }
+      }
+      zuletzt = jetzt;
+      return wert;
+    };
+  }
+
+  // ==========================================================================
+  // 5. Kontrollklänge
+  // ==========================================================================
+
+  function klick(wann, betont) {
+    const k = klang, o = k.ctx.createOscillator(), g = k.ctx.createGain();
+    o.frequency.value = betont ? 1600 : 1100;
+    g.gain.setValueAtTime(0.25, wann);
+    g.gain.exponentialRampToValueAtTime(0.001, wann + 0.05);
+    o.connect(g).connect(k.summe);
+    o.start(wann);
+    o.stop(wann + 0.06);
+  }
+
+  function boomwhackerTon(wann, ton) {
+    const k = klang, o = k.ctx.createOscillator(), g = k.ctx.createGain();
+    const halbtoene = PG.NOTENREIHE.indexOf(ton);
+    o.type = "triangle";
+    o.frequency.value = 261.63 * Math.pow(2, halbtoene / 12);
+    g.gain.setValueAtTime(0.0001, wann);
+    g.gain.exponentialRampToValueAtTime(0.3, wann + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.001, wann + 0.4);
+    o.connect(g).connect(k.summe);
+    o.start(wann);
+    o.stop(wann + 0.42);
+  }
+
+  // ==========================================================================
+  // 6. Bühne und Bedienung
+  // ==========================================================================
+
+  const dialog = $("animation");
+  const buehne = $("buehne");
+  const leinwand = $("buehne-bild");
+  const stift = leinwand.getContext("2d");
+  let lied = null, anim = null, stueck = null, plan = null, quelle = null, uhr = null;
+  let faktor = 1, bild = 0, geplantBis = 0, tippen = null, aufnahme = null, ruheUhr = 0;
+
+  function status(text) { $("anim-status").textContent = text; }
+
+  function planen() {
+    const ohneMusik = anim.quelle === "metronom";
+    const sync = ohneMusik ? { bpm: anim.bpm, start: stueck.auftakt * 60 / anim.bpm, anker: null } : anim;
+    plan = zeitplan(sync, stueck.vpt, stueck.auftakt);
+  }
+
+  function stueckBauen() {
+    stueck = baueStueck(lied, $("anim-stimme").value);
+    planen();
+    const sprung = $("anim-sprung");
+    sprung.replaceChildren(new Option("Springe zu …", ""));
+    stueck.abschnitte.forEach(function (a, i) { sprung.add(new Option((i + 1) + ". " + a.name, a.schlag)); });
+    $("anim-position").max = stueck.laenge;
+  }
+
+  function merken() {
+    planen();
+    PG.App.fertig();
+    anzeigen();
+  }
+
+  function anzeigen() {
+    $("anim-bpm").value = String(anim.bpm).replace(".", ",");
+    $("anim-start").value = String(anim.start).replace(".", ",");
+    $("anim-quelle").value = anim.quelle;
+    $("anim-datei-feld").hidden = anim.quelle !== "datei";
+    $("anim-youtube-feld").hidden = anim.quelle !== "youtube";
+    $("anim-sync").hidden = anim.quelle === "metronom";
+    $("anim-automatik").hidden = anim.quelle !== "datei" || !quelle;
+    $("anim-start-feld").hidden = anim.quelle === "metronom";
+    buehne.classList.toggle("mit-video", anim.quelle === "youtube");
+    $("anim-aufnahme").disabled = anim.quelle === "youtube" || !quelle;
+    $("anim-aufnahme").title = anim.quelle === "youtube" ? "YouTube-Videos dürfen nicht mitgeschnitten werden." : "Animation als Videodatei speichern";
+    $("anim-spielen").disabled = $("anim-tippen").disabled = !quelle;
+    $("anim-dateiname").textContent = anim.dateiname ? "Zuletzt: " + anim.dateiname : "";
+    $("anim-anker").textContent = anim.anker ? anim.anker.length + " Taktanfänge einzeln gemerkt (nicht ganz gleichmäßig)" : "";
+  }
+
+  function quelleSetzen(neu) {
+    if (quelle) quelle.ende();
+    quelle = null;
+    anzeigen();
+    if (!neu) return Promise.resolve();
+    return (neu.bereit || Promise.resolve()).then(function () {
+      if (!dialog.open) { neu.ende(); return; }
+      quelle = neu;
+      uhr = glatteUhr();
+      quelle.tempo(faktor);
+      zumSchlag(-stueck.vpt);
+      anzeigen();
+    }).catch(function (fehler) {
+      neu.ende();
+      status(fehler.message);
+    });
+  }
+
+  function quelleWaehlen(art) {
+    anim.quelle = art;
+    merken();
+    if (art === "metronom") {
+      status("Ohne Musik: Die Animation läuft im eingestellten Tempo.");
+      return quelleSetzen(metronomQuelle());
+    }
+    if (art === "datei" && musikdatei && musikdatei.name === anim.dateiname) return dateiLaden(musikdatei);
+    status(art === "datei" ? "Wähle eine Musikdatei von deinem Computer. Sie wird nicht hochgeladen." : "Füge einen YouTube-Link ein.");
+    if (art === "youtube" && anim.youtube) $("anim-youtube").value = "https://youtu.be/" + anim.youtube;
+    return quelleSetzen(null);
+  }
+
+  function dateiLaden(datei) {
+    const bekannt = anim.dateiname === datei.name;
+    // Eine andere Datei heißt: Tempo und Start müssen neu bestimmt werden.
+    if (!bekannt) anim.anker = null;
+    anim.dateiname = datei.name;
+    musikdatei = datei;
+    merken();
+    return quelleSetzen(dateiQuelle(datei)).then(function () {
+      if (quelle) status(bekannt ? "Musik geladen, Tempo und Start sind bekannt. Drück Start." : "Musik geladen. Jetzt „Automatisch anpassen“ oder selbst im Takt tippen.");
+    });
+  }
+
+  // Tonklassen je Schlag ab dem ersten vollen Takt, zum Vergleich mit der Aufnahme.
+  function sollToene() {
+    const soll = [];
+    for (let i = stueck.auftakt; i < stueck.laenge; i++) soll.push([]);
+    baueStueck(lied, "").noten.forEach(function (n) {
+      const ton = PG.NOTENREIHE.indexOf(n.bahn);
+      if (ton >= 0 && n.schlag >= stueck.auftakt) soll[n.schlag - stueck.auftakt].push(ton % 12);
+    });
+    return soll;
+  }
+
+  async function automatisch() {
+    const knopf = $("anim-automatik"), fuer = quelle;
+    spielen(false);
+    knopf.disabled = true;
+    status("Ich höre mir die Musik an …");
+    try {
+      const m = await PG.Analyse.merkmale(await PG.Analyse.dekodieren(musikdatei), function (p) {
+        if (quelle === fuer) status("Ich höre mir die Musik an … " + Math.round(p * 100) + " %");
+      });
+      if (quelle !== fuer) return;
+      const lage = PG.Analyse.anlegen(m, sollToene(), stueck.vpt);
+      if (!lage) throw new Error("Hier ist kein Takt zu erkennen. Bitte im Takt tippen.");
+      Object.assign(anim, PG.Analyse.synchron(lage.zeiten.slice(0, Math.max(2, Math.ceil((stueck.laenge - stueck.auftakt) / stueck.vpt) + 1)), stueck.vpt));
+      merken();
+      zumSchlag(-stueck.vpt);
+      status("Angepasst: " + Math.round(anim.bpm) + " Schläge pro Minute, die Partitur beginnt bei Sekunde " +
+        anim.start.toFixed(1).replace(".", ",") + ". Bitte kurz anhören; stimmt es nicht, tippe selbst mit.");
+    } catch (fehler) {
+      if (quelle === fuer) status(fehler.message);
+    } finally {
+      knopf.disabled = false;
+    }
+  }
+
+  function schlagJetzt() { return quelle ? plan.schlag(uhr(quelle, faktor)) : -stueck.vpt; }
+
+  function zumSchlag(schlag) {
+    quelle.setzen(Math.max(quelle.fruehestens, plan.zeit(schlag)));
+    geplantBis = -Infinity;
+    uhr = glatteUhr();
+  }
+
+  function spielen(an) {
+    if (!quelle) return;
+    klangwerk();
+    if (an) {
+      if (schlagJetzt() >= stueck.laenge) zumSchlag(-stueck.vpt);
+      $("anim-musik").hidden = !tippen;
+      quelle.spielen();
+    } else quelle.anhalten();
+    geplantBis = -Infinity;
+    leisteZeigen();
+  }
+
+  function klaengePlanen(zeit) {
+    const art = $("anim-klang").value;
+    if (art === "stumm" || tippen) return;
+    const bis = zeit + 0.15 * faktor;
+    const von = Math.max(geplantBis, zeit);
+    const wann = function (t) { return klang.ctx.currentTime + (t - zeit) / faktor; };
+    for (let s = Math.ceil(plan.schlag(von) - 1e-6); s < Math.min(stueck.laenge, plan.schlag(bis)); s++) {
+      const t = plan.zeit(s);
+      if (s >= -stueck.vpt && t >= von && t < bis) klick(wann(t), (((s - stueck.auftakt) % stueck.vpt) + stueck.vpt) % stueck.vpt === 0);
+    }
+    if (art === "toene") {
+      stueck.noten.forEach(function (n) {
+        const t = plan.zeit(n.schlag);
+        if (t >= von && t < bis && PG.BOOMWHACKER_FARBEN[n.bahn]) boomwhackerTon(wann(t), n.bahn);
+      });
+    }
+    geplantBis = bis;
+  }
+
+  function schleife() {
+    bild = requestAnimationFrame(schleife);
+    const schlag = schlagJetzt();
+    const laeuft = !!quelle && quelle.laeuft();
+    if (!aufnahme) {
+      const dichte = Math.min(2, window.devicePixelRatio || 1);
+      const b = Math.round(leinwand.clientWidth * dichte), h = Math.round(leinwand.clientHeight * dichte);
+      if (leinwand.width !== b || leinwand.height !== h) { leinwand.width = b; leinwand.height = h; }
+    }
+    zeichne(stift, leinwand.width, leinwand.height, stueck, schlag, { stil: $("anim-stil").value, vorlauf: Number($("anim-vorlauf").value) });
+    if (laeuft && klang) klaengePlanen(plan.zeit(schlag));
+    if (document.activeElement !== $("anim-position")) $("anim-position").value = Math.max(0, schlag);
+    $("anim-spielen").textContent = laeuft ? "❚❚ Pause" : "▶ Start";
+    if (laeuft && schlag > stueck.laenge + 2 && !tippen) {
+      quelle.anhalten();
+      if (aufnahme) aufnahme.stop();
+      leisteZeigen();
+    }
+  }
+
+  function leisteZeigen() {
+    buehne.classList.remove("ruht");
+    clearTimeout(ruheUhr);
+    ruheUhr = setTimeout(function () {
+      if (quelle && quelle.laeuft() && $("anim-musik").hidden) buehne.classList.add("ruht");
+    }, 2500);
+  }
+
+  // --- Im Takt tippen ---------------------------------------------------------------
+
+  function tippenStarten() {
+    tippen = [];
+    $("anim-tippfeld").hidden = false;
+    $("anim-tippen").textContent = "Fertig getippt";
+    status("Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). 8 Takte reichen, bei schwankendem Tempo das ganze Lied.");
+    quelle.setzen(quelle.fruehestens);
+    uhr = glatteUhr();
+    spielen(true);
+  }
+
+  function tippenBeenden() {
+    const ergebnis = tippenAuswerten(tippen, stueck.vpt);
+    tippen = null;
+    $("anim-tippfeld").hidden = true;
+    $("anim-tippen").textContent = "Im Takt tippen";
+    quelle.anhalten();
+    if (!ergebnis) {
+      status("Das waren zu wenige Tipper. Bitte mindestens zwei Taktanfänge.");
+      return;
+    }
+    Object.assign(anim, ergebnis);
+    merken();
+    zumSchlag(-stueck.vpt);
+    status("Passt: " + String(anim.bpm).replace(".", ",") + " Schläge pro Minute. Drück Start; bei Bedarf unten feiner stellen.");
+  }
+
+  function tipp() {
+    tippen.push(uhr(quelle, faktor));
+    $("anim-tippzahl").textContent = tippen.length;
+  }
+
+  function verschieben(sekunden) {
+    const runden = function (t) { return Math.round((t + sekunden) * 1000) / 1000; };
+    anim.start = runden(anim.start);
+    if (anim.anker) anim.anker = anim.anker.map(runden);
+    merken();
+  }
+
+  // --- Als Video speichern -------------------------------------------------------------
+
+  function aufnahmeStarten() {
+    const k = klangwerk();
+    const typ = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/webm;codecs=vp9,opus", "video/webm"].find(function (t) { return MediaRecorder.isTypeSupported(t); });
+    const strom = leinwand.captureStream(60);
+    k.mitschnitt.stream.getAudioTracks().forEach(function (t) { strom.addTrack(t); });
+    leinwand.width = 1920;
+    leinwand.height = 1080;
+    const teile = [];
+    aufnahme = new MediaRecorder(strom, { mimeType: typ, videoBitsPerSecond: 8000000 });
+    aufnahme.ondataavailable = function (e) { teile.push(e.data); };
+    aufnahme.onstop = function () {
+      const abgebrochen = aufnahme.abgebrochen;
+      aufnahme = null;
+      quelle.anhalten();
+      strom.getVideoTracks()[0].stop();
+      $("anim-aufnahme").textContent = "Als Video speichern";
+      buehne.classList.remove("nimmt-auf");
+      if (abgebrochen) { status("Aufnahme abgebrochen."); return; }
+      const a = el("a");
+      a.href = URL.createObjectURL(new Blob(teile, { type: typ.split(";")[0] }));
+      a.download = (lied.titel.replace(/[\\/:*?"<>|]+/g, "").trim() || "Mitspiel-Animation") + (typ.includes("mp4") ? ".mp4" : ".webm");
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      status("Video gespeichert.");
+    };
+    $("anim-aufnahme").textContent = "Aufnahme abbrechen";
+    buehne.classList.add("nimmt-auf");
+    status("Die Aufnahme läuft in Echtzeit. Bitte dieses Fenster so lange offen und sichtbar lassen.");
+    zumSchlag(-stueck.vpt);
+    aufnahme.start(1000);
+    spielen(true);
+  }
+
+  // --- Öffnen und Verdrahten --------------------------------------------------------------
+
+  function oeffnen() {
+    lied = PG.App.lied();
+    anim = lied.animation;
+    const wahl = $("anim-stimme");
+    wahl.replaceChildren(new Option("Alle Stimmen", ""));
+    lied.stimmen.forEach(function (s) { wahl.add(new Option("Nur " + s.name, s.id)); });
+    $("anim-musik").hidden = false;
+    dialog.showModal();
+    stueckBauen();
+    quelleWaehlen(anim.quelle).then(function () { $("anim-spielen").focus(); });
+    cancelAnimationFrame(bild);
+    schleife();
+    leisteZeigen();
+  }
+
+  dialog.addEventListener("close", function () {
+    if (aufnahme) { aufnahme.abgebrochen = true; aufnahme.stop(); }
+    cancelAnimationFrame(bild);
+    if (quelle) quelle.ende();
+    quelle = null;
+    tippen = null;
+    $("anim-tippfeld").hidden = true;
+    $("anim-tippen").textContent = "Im Takt tippen";
+    if (document.fullscreenElement) document.exitFullscreen();
+  });
+
+  $("btn-animation").addEventListener("click", oeffnen);
+  $("anim-schliessen").addEventListener("click", function () { dialog.close(); });
+  $("anim-spielen").addEventListener("click", function () { spielen(!quelle.laeuft()); });
+  $("anim-anfang").addEventListener("click", function () { if (quelle) zumSchlag(-stueck.vpt); });
+  $("anim-position").addEventListener("input", function () { if (quelle) zumSchlag(Number(this.value)); });
+  $("anim-position").addEventListener("change", function () { this.blur(); });
+  $("anim-sprung").addEventListener("change", function () {
+    if (this.value !== "" && quelle) zumSchlag(Number(this.value) - stueck.vpt);
+    this.value = "";
+  });
+  $("anim-tempo").addEventListener("change", function () {
+    faktor = Number(this.value);
+    if (quelle) quelle.tempo(faktor);
+  });
+  $("anim-stimme").addEventListener("change", stueckBauen);
+  $("anim-musik-knopf").addEventListener("click", function () { $("anim-musik").hidden = !$("anim-musik").hidden; });
+  $("anim-vollbild").addEventListener("click", function () {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else buehne.requestFullscreen().catch(function () { status("Vollbild ist hier nicht möglich."); });
+  });
+  $("anim-quelle").addEventListener("change", function () { quelleWaehlen(this.value); });
+  $("anim-datei").addEventListener("change", function () { if (this.files[0]) dateiLaden(this.files[0]); });
+  $("anim-automatik").addEventListener("click", automatisch);
+  $("anim-youtube-laden").addEventListener("click", function () {
+    const id = youtubeId($("anim-youtube").value);
+    if (!id) { status("Das ist kein YouTube-Link."); return; }
+    const bekannt = anim.youtube === id;
+    if (!bekannt) anim.anker = null;
+    anim.youtube = id;
+    merken();
+    status("Video wird geladen …");
+    quelleSetzen(youtubeQuelle(id)).then(function () {
+      if (quelle) status(bekannt ? "Video geladen, Tempo und Start sind noch bekannt." : "Video geladen. Jetzt „Im Takt tippen“.");
+    });
+  });
+  $("anim-bpm").addEventListener("change", function () {
+    anim.bpm = Math.min(300, Math.max(30, parseFloat(this.value.replace(",", ".")) || 100));
+    anim.anker = null;
+    merken();
+    if (quelle && !quelle.laeuft()) zumSchlag(-stueck.vpt);
+  });
+  $("anim-start").addEventListener("change", function () {
+    verschieben(Math.max(0, parseFloat(this.value.replace(",", ".")) || 0) - anim.start);
+  });
+  $("anim-frueher").addEventListener("click", function () { verschieben(-0.02); });
+  $("anim-spaeter").addEventListener("click", function () { verschieben(0.02); });
+  $("anim-tippen").addEventListener("click", function () { if (tippen) tippenBeenden(); else tippenStarten(); });
+  $("anim-tippfeld").addEventListener("pointerdown", function (e) { e.preventDefault(); tipp(); });
+  $("anim-aufnahme").addEventListener("click", function () {
+    if (aufnahme) { aufnahme.abgebrochen = true; aufnahme.stop(); } else aufnahmeStarten();
+  });
+  buehne.addEventListener("pointermove", leisteZeigen);
+  leinwand.addEventListener("click", function () { if (quelle && !aufnahme) spielen(!quelle.laeuft()); });
+  // Nach einer Auswahl in der Leiste soll die Leertaste wieder starten und anhalten.
+  dialog.querySelectorAll(".anim-leiste select").forEach(function (s) {
+    s.addEventListener("change", function () { $("anim-spielen").focus(); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (!dialog.open || e.target.matches("input:not([type=range]), select")) return;
+    if (e.key === " ") {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (tippen) tipp();
+      else if (quelle && !aufnahme) spielen(!quelle.laeuft());
+    } else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && quelle && !tippen && !aufnahme) {
+      e.preventDefault();
+      zumSchlag(schlagJetzt() + (e.key === "ArrowRight" ? 1 : -1) * stueck.vpt);
+    }
+  });
+
+  PG.Animation = {
+    klangwerk: klangwerk,
+    klickIn: function (sekunden) { klick(klang.ctx.currentTime + Math.max(0, sekunden), true); },
+    musikMerken: function (datei) { musikdatei = datei; },
+    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
+})();

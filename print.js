@@ -1,70 +1,89 @@
-// Druck-Dialog: Auswahl Gesamtpartitur oder Einzelstimme(n), dann
-// Browser-Druck (liefert über "Als PDF speichern" automatisch den Export).
+// Druck-Dialog. Gedruckt wird ein eigenes, sonst unsichtbares Blatt, damit die
+// Ansicht am Bildschirm unberührt bleibt.
 window.PG = window.PG || {};
 
 (function () {
-  var dialog, stimmenAuswahlDiv, btnStart, btnAbbrechen;
-  var aktuellesLied = null;
+  "use strict";
+  const PG = window.PG;
+  const el = PG.el;
+  const $ = function (id) { return document.getElementById(id); };
+  const dialog = $("dialog-druck");
+  const blatt = $("druckblatt");
+  const seite = document.head.appendChild(el("style"));
+  let lied = null;
+  let vorbereitet = false;
 
-  function init() {
-    dialog = document.getElementById("druck-dialog");
-    stimmenAuswahlDiv = document.getElementById("druck-stimmen-auswahl");
-    btnStart = document.getElementById("btn-druck-start");
-    btnAbbrechen = document.getElementById("btn-druck-abbrechen");
+  function haken(ziel, wert, text) {
+    const label = el("label", "haken");
+    const box = el("input");
+    box.type = "checkbox";
+    box.value = wert;
+    box.checked = true;
+    label.append(box, text);
+    ziel.appendChild(label);
+  }
 
-    btnStart.addEventListener("click", starteDruck);
-    btnAbbrechen.addEventListener("click", schliesseDialog);
-    window.addEventListener("afterprint", function () {
-      if (window.PG.App) window.PG.App.render();
+  function gewaehlt(ziel) {
+    return Array.from(ziel.querySelectorAll("input:checked"), function (b) { return b.value; });
+  }
+
+  function vorbereiten(opt) {
+    const titel = (lied.titel || "Partitur").replace(/[\\"\n<]/g, " ");
+    seite.textContent = "@page { size: A4 landscape; margin: 12mm 12mm 14mm;" +
+      " @bottom-left { content: \"" + titel + "\"; font: 9pt system-ui; color: #55637a; }" +
+      " @bottom-right { content: \"Seite \" counter(page) \" von \" counter(pages); font: 9pt system-ui; color: #55637a; } }";
+    PG.Render.renderPartitur(lied, blatt, opt);
+    vorbereitet = true;
+  }
+
+  function oeffnen(aktuellesLied) {
+    lied = aktuellesLied;
+    $("druck-stimmen").replaceChildren();
+    $("druck-abschnitte").replaceChildren();
+    lied.stimmen.forEach(function (s) { haken($("druck-stimmen"), s.id, s.name); });
+    lied.bausteine.filter(function (b) {
+      return lied.ablauf.some(function (a) { return a.bausteinId === b.id; });
+    }).forEach(function (b) { haken($("druck-abschnitte"), b.id, b.name); });
+    $("druck-ansicht").value = lied.ansicht;
+    pruefen();
+    dialog.returnValue = "";
+    dialog.showModal();
+  }
+
+  function pruefen() {
+    const stimmen = gewaehlt($("druck-stimmen"));
+    $("druck-ok").disabled = !stimmen.length || !gewaehlt($("druck-abschnitte")).length;
+    $("druck-blass").disabled = stimmen.length === lied.stimmen.length;
+  }
+
+  dialog.addEventListener("change", pruefen);
+  dialog.addEventListener("close", function () {
+    if (dialog.returnValue !== "ok") return;
+    const stimmen = gewaehlt($("druck-stimmen"));
+    const abschnitte = gewaehlt($("druck-abschnitte"));
+    const alleAbschnitte = $("druck-abschnitte").querySelectorAll("input").length === abschnitte.length;
+    vorbereiten({
+      ansicht: $("druck-ansicht").value,
+      stimmenFilter: stimmen.length < lied.stimmen.length ? stimmen : null,
+      blass: $("druck-blass").checked,
+      nurBausteine: alleAbschnitte ? null : abschnitte,
+      grau: $("druck-grau").checked
     });
-  }
+    // Erst drucken, wenn die Instrumentensymbole geladen sind.
+    Promise.all(Array.from(blatt.querySelectorAll("img"), function (b) { return b.decode().catch(function () {}); }))
+      .then(function () { window.print(); });
+  });
 
-  function oeffnenDialog(lied) {
-    aktuellesLied = lied;
-    stimmenAuswahlDiv.innerHTML = "";
-    lied.stimmen.forEach(function (s, i) {
-      var label = document.createElement("label");
-      label.className = "checkbox-feld";
-      var cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.value = s.id;
-      cb.checked = (i === 0);
-      cb.className = "druck-stimme-checkbox";
-      label.appendChild(cb);
-      label.appendChild(document.createTextNode(" " + s.name));
-      stimmenAuswahlDiv.appendChild(label);
-    });
-    dialog.hidden = false;
-  }
+  // Strg+P ohne Dialog druckt die Partitur so, wie sie eingestellt ist.
+  window.addEventListener("beforeprint", function () {
+    if (vorbereitet) return;
+    lied = PG.App.lied();
+    vorbereiten({});
+  });
+  window.addEventListener("afterprint", function () {
+    vorbereitet = false;
+    blatt.replaceChildren();
+  });
 
-  function schliesseDialog() {
-    dialog.hidden = true;
-  }
-
-  function starteDruck() {
-    var umfang = document.querySelector('input[name="druck-umfang"]:checked').value;
-    var stimmenFilter = null;
-    if (umfang === "einzel") {
-      stimmenFilter = Array.prototype.slice.call(document.querySelectorAll(".druck-stimme-checkbox:checked"))
-        .map(function (cb) { return cb.value; });
-      if (!stimmenFilter.length) {
-        alert("Bitte mindestens eine Stimme auswählen.");
-        return;
-      }
-    }
-    var blass = document.getElementById("druck-blass").checked;
-    var container = document.getElementById("partitur-container");
-    window.PG.Render.renderPartitur(aktuellesLied, container, {
-      stimmenFilter: stimmenFilter,
-      blasseStimmen: blass
-    });
-    schliesseDialog();
-    window.setTimeout(function () {
-      window.print();
-    }, 50);
-  }
-
-  document.addEventListener("DOMContentLoaded", init);
-
-  window.PG.Print = { oeffnenDialog: oeffnenDialog };
+  PG.Print = { oeffnen: oeffnen, vorbereiten: vorbereiten };
 })();

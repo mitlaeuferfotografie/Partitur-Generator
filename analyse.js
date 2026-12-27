@@ -1,0 +1,630 @@
+// Hört aus einer Musikdatei Tempo, Taktanfänge, Akkorde und Wiederholungen heraus.
+// Reine Rechnung ohne Oberfläche; alles bleibt auf dem Gerät.
+window.PG = window.PG || {};
+
+(function () {
+  "use strict";
+  const PG = window.PG;
+  const RATE = 22050; // Abtastrate, mit der gerechnet wird
+  const HOP_EINSATZ = 256; // 11,6 ms: Raster für Toneinsätze
+  const HOP_KLANG = 1024; // 46 ms: Raster für Tonhöhen
+  const DT = HOP_EINSATZ / RATE;
+
+  // ==========================================================================
+  // 1. Merkmale: Toneinsätze und Tonhöhen über die Zeit
+  // ==========================================================================
+
+  // Betragsspektren zweier Fenster auf einmal (eines im Real-, eines im Imaginärteil).
+  function spektrum(n) {
+    const cos = new Float64Array(n / 2), sin = new Float64Array(n / 2), fenster = new Float64Array(n), umkehr = new Uint32Array(n);
+    for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(2 * Math.PI * i / n); sin[i] = -Math.sin(2 * Math.PI * i / n); }
+    for (let i = 0; i < n; i++) {
+      fenster[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+      umkehr[i] = (umkehr[i >> 1] >> 1) | (i & 1 ? n >> 1 : 0);
+    }
+    const re = new Float64Array(n), im = new Float64Array(n);
+    return function (x, mitteA, mitteB, a, b) {
+      for (let i = 0; i < n; i++) {
+        const k = umkehr[i];
+        re[k] = (x[mitteA - n / 2 + i] || 0) * fenster[i];
+        im[k] = (x[mitteB - n / 2 + i] || 0) * fenster[i];
+      }
+      for (let g = 2; g <= n; g <<= 1) {
+        const h = g >> 1, schritt = n / g;
+        for (let s = 0; s < n; s += g) {
+          for (let j = 0; j < h; j++) {
+            const c = cos[j * schritt], d = sin[j * schritt], p = s + j, q = p + h;
+            const r = re[q] * c - im[q] * d, m = re[q] * d + im[q] * c;
+            re[q] = re[p] - r; im[q] = im[p] - m;
+            re[p] += r; im[p] += m;
+          }
+        }
+      }
+      for (let k = 1; k < n / 2; k++) {
+        const l = n - k;
+        a[k] = Math.hypot(re[k] + re[l], im[k] - im[l]) / 2;
+        b[k] = Math.hypot(im[k] + im[l], re[l] - re[k]) / 2;
+      }
+    };
+  }
+
+  function pause() { return new Promise(function (r) { setTimeout(r); }); }
+
+  async function einsaetze(x, melden) {
+    const N = 1024, anzahl = Math.floor(x.length / HOP_EINSATZ);
+    const rechne = spektrum(N);
+    const baender = [];
+    for (let f = 60; f < 10000; f *= 1.16) {
+      const von = Math.max(1, Math.round(f * N / RATE)), bis = Math.max(von + 1, Math.round(f * 1.16 * N / RATE));
+      if (!baender.length || baender[baender.length - 1][0] !== von) baender.push([von, bis]);
+    }
+    const alle = new Float32Array(anzahl), tief = new Float32Array(anzahl), pegel = new Float32Array(anzahl);
+    const a = new Float64Array(N / 2), b = new Float64Array(N / 2);
+    let vorher = new Float64Array(baender.length);
+    for (let i = 0; i < anzahl; i += 2) {
+      rechne(x, i * HOP_EINSATZ, (i + 1) * HOP_EINSATZ, a, b);
+      [a, b].forEach(function (mag, nr) {
+        const t = i + nr;
+        if (t >= anzahl) return;
+        const jetzt = new Float64Array(baender.length);
+        let fluss = 0, bass = 0;
+        baender.forEach(function (band, k) {
+          let summe = 0;
+          for (let j = band[0]; j < band[1]; j++) summe += mag[j];
+          pegel[t] += summe;
+          jetzt[k] = Math.log1p(summe * 2);
+          const plus = Math.max(0, jetzt[k] - vorher[k]);
+          fluss += plus;
+          if (band[0] * RATE / N < 160) bass += plus;
+        });
+        vorher = jetzt;
+        alle[t] = fluss;
+        tief[t] = bass;
+      });
+      if (i % 2000 === 0) { melden(0.3 * i / anzahl); await pause(); }
+    }
+    return { alle: schaerfen(alle), tief: schaerfen(tief), pegel: pegel };
+  }
+
+  // Zieht den gleitenden Mittelwert ab und bringt alles auf vergleichbare Größe.
+  function schaerfen(werte) {
+    const n = werte.length, w = Math.round(0.4 / DT), summe = new Float64Array(n + 1), neu = new Float32Array(n);
+    for (let i = 0; i < n; i++) summe[i + 1] = summe[i] + werte[i];
+    let quadrat = 0;
+    for (let i = 0; i < n; i++) {
+      const von = Math.max(0, i - w), bis = Math.min(n, i + w);
+      neu[i] = Math.max(0, werte[i] - (summe[bis] - summe[von]) / (bis - von));
+      quadrat += neu[i] * neu[i];
+    }
+    const norm = Math.sqrt(quadrat / n) || 1;
+    for (let i = 0; i < n; i++) neu[i] /= norm;
+    return neu;
+  }
+
+  async function tonhoehen(x, melden) {
+    const N = 8192, anzahl = Math.floor(x.length / HOP_KLANG);
+    const rechne = spektrum(N);
+    const a = new Float64Array(N / 2), b = new Float64Array(N / 2);
+    const von = Math.floor(45 * N / RATE), bis = Math.ceil(2100 * N / RATE);
+    const spitzen = []; // je Fenster: abwechselnd Tonhöhe (in Halbtönen) und Stärke
+    let sin = 0, cos = 0;
+    for (let i = 0; i < anzahl; i += 2) {
+      rechne(x, i * HOP_KLANG, (i + 1) * HOP_KLANG, a, b);
+      [a, b].forEach(function (mag, nr) {
+        if (i + nr >= anzahl) return;
+        const liste = [];
+        for (let k = von; k < bis; k++) {
+          if (mag[k] <= mag[k - 1] || mag[k] < mag[k + 1] || mag[k] < 0.05) continue;
+          const l = Math.log(mag[k - 1] + 1e-9), m = Math.log(mag[k]), r = Math.log(mag[k + 1] + 1e-9);
+          const versatz = Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / (l - 2 * m + r) || 0));
+          const midi = 69 + 12 * Math.log2((k + versatz) * RATE / N / 440);
+          liste.push(midi, mag[k]);
+          if (midi > 50) {
+            sin += Math.sqrt(mag[k]) * Math.sin(2 * Math.PI * midi);
+            cos += Math.sqrt(mag[k]) * Math.cos(2 * Math.PI * midi);
+          }
+        }
+        spitzen.push(liste);
+      });
+      if (i % 300 === 0) { melden(0.3 + 0.7 * i / anzahl); await pause(); }
+    }
+    const stimmung = Math.atan2(sin, cos) / (2 * Math.PI); // Abweichung von 440 Hz in Halbtönen
+    const klang = [], bass = [];
+    spitzen.forEach(function (liste) {
+      const c = new Float64Array(12), t = new Float64Array(12);
+      for (let k = 0; k < liste.length; k += 2) {
+        const midi = liste[k] - stimmung, ton = Math.round(midi), daneben = midi - ton;
+        const w = Math.sqrt(liste[k + 1]) * Math.exp(-daneben * daneben / 0.08);
+        const klasse = ((ton % 12) + 12) % 12;
+        c[klasse] += w * Math.exp(-Math.pow((midi - 60) / 15, 2) / 2);
+        if (midi < 55) t[klasse] += w * Math.exp(-Math.pow((midi - 42) / 8, 2) / 2);
+      }
+      klang.push(c);
+      bass.push(t);
+    });
+    return { klang: klang, bass: bass };
+  }
+
+  // Liest eine Musikdatei als Mono-Ton in der Rechenrate (nur im Browser).
+  async function dekodieren(datei) {
+    let puffer;
+    try {
+      puffer = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await datei.arrayBuffer());
+    } catch (fehler) {
+      throw new Error("Diese Datei kann der Browser nicht als Musik lesen.");
+    }
+    if (puffer.duration > 900) throw new Error("Die Aufnahme ist länger als 15 Minuten. Bitte ein einzelnes Lied wählen.");
+    const mono = new Float32Array(puffer.length);
+    for (let k = 0; k < puffer.numberOfChannels; k++) {
+      const x = puffer.getChannelData(k);
+      for (let i = 0; i < mono.length; i++) mono[i] += x[i] / puffer.numberOfChannels;
+    }
+    return mono;
+  }
+
+  // samples: Float32Array, mono, 22050 Hz
+  async function merkmale(samples, melden) {
+    const m = melden || function () {};
+    const e = await einsaetze(samples, m);
+    const t = await tonhoehen(samples, m);
+    return { einsatz: e.alle, tief: e.tief, pegel: e.pegel, klang: t.klang, bass: t.bass, dauer: samples.length / RATE };
+  }
+
+  // ==========================================================================
+  // 2. Schläge
+  // ==========================================================================
+
+  function hoerbar(m) {
+    const sortiert = Float32Array.from(m.pegel).sort();
+    const schwelle = sortiert[Math.floor(sortiert.length * 0.9)] * 0.04;
+    let von = 0, bis = m.pegel.length - 1;
+    while (von < bis && m.pegel[von] < schwelle) von++;
+    while (bis > von && m.pegel[bis] < schwelle) bis--;
+    return [von * DT, bis * DT];
+  }
+
+  // Schläge pro Minute: Wie gut passt das Stück zu sich selbst, um n Schläge verschoben?
+  function tempoSchaetzen(env) {
+    const max = Math.round(6 / DT), n = env.length, selbst = new Float64Array(max + 2);
+    for (let l = 1; l <= max + 1; l++) {
+      let s = 0;
+      for (let i = l; i < n; i++) s += env[i] * env[i - l];
+      selbst[l] = s / (n - l);
+    }
+    const wert = function (l) { const i = Math.floor(l); return i > max ? 0 : selbst[i] + (l - i) * (selbst[i + 1] - selbst[i]); };
+    let bestes = 0, tempo = 100;
+    for (let bpm = 50; bpm <= 200; bpm *= 1.002) {
+      const l = 60 / bpm / DT;
+      const passt = wert(l) + wert(2 * l) + 0.5 * wert(3 * l) + wert(4 * l) - 0.6 * wert(1.5 * l);
+      const p = passt * Math.exp(-Math.pow(Math.log2(bpm / 108) / 0.75, 2) / 2);
+      if (p > bestes) { bestes = p; tempo = bpm; }
+    }
+    return tempo;
+  }
+
+  // Beste Kette von Schlägen: starke Einsätze, möglichst gleichmäßige Abstände.
+  function schlaegeFinden(env, bpm) {
+    const periode = 60 / bpm / DT, n = env.length;
+    const weich = new Float32Array(n);
+    for (let i = 0; i < n; i++) for (let k = -3; k <= 3; k++) weich[i] += (env[i + k] || 0) * Math.exp(-k * k / 4);
+    const punkte = new Float64Array(n), herkunft = new Int32Array(n).fill(-1);
+    const von = Math.round(periode * 0.6), bis = Math.round(periode * 1.7);
+    const strafe = [];
+    for (let d = von; d <= bis; d++) strafe.push(150 * Math.pow(Math.log(d / periode), 2));
+    for (let i = 0; i < n; i++) {
+      let best = 0, k = -1;
+      for (let d = von; d <= bis && d <= i; d++) {
+        const p = punkte[i - d] - strafe[d - von];
+        if (p > best) { best = p; k = i - d; }
+      }
+      punkte[i] = weich[i] + best;
+      herkunft[i] = k;
+    }
+    let ende = n - 1;
+    for (let i = Math.max(0, n - 1 - Math.round(periode * 1.2)); i < n; i++) if (punkte[i] > punkte[ende]) ende = i;
+    const kette = [];
+    for (let i = ende; i >= 0; i = herkunft[i]) { kette.unshift(i * DT); if (herkunft[i] < 0) break; }
+    return kette;
+  }
+
+  // Gleichmäßig eingespielte Musik verrät ihr Tempo als scharfe Spitze im Spektrum
+  // der Toneinsätze. Liefert null, wenn das Tempo schwankt.
+  function festesTempo(env) {
+    const n = env.length;
+    const staerke = function (bpm) {
+      const w = 2 * Math.PI * bpm / 60 * DT, c = Math.cos(w), d = Math.sin(w);
+      let x = 1, y = 0, re = 0, im = 0;
+      for (let i = 0; i < n; i++) {
+        re += env[i] * x; im += env[i] * y;
+        const h = x * c - y * d;
+        y = x * d + y * c;
+        x = h;
+      }
+      return Math.hypot(re, im);
+    };
+    const schritt = Math.min(0.2, 12 / (n * DT));
+    const werte = [];
+    for (let bpm = 60; bpm <= 220; bpm += schritt) werte.push([staerke(bpm), bpm]);
+    const spitze = werte.reduce(function (p, q) { return q[0] > p[0] ? q : p; });
+    const verwandt = function (bpm) {
+      return [0.5, 1, 2].some(function (f) { return Math.abs(bpm - spitze[1] * f) < 4; });
+    };
+    const rest = werte.reduce(function (m, q) { return verwandt(q[1]) ? m : Math.max(m, q[0]); }, 0);
+    if (spitze[0] < rest * 1.7) return null;
+    let best = spitze;
+    for (let d = -schritt; d <= schritt; d += schritt / 20) {
+      const p = staerke(spitze[1] + d);
+      if (p > best[0]) best = [p, spitze[1] + d];
+    }
+    let bpm = best[1];
+    const fern = function (x) { return Math.abs(Math.log2(x / 108)); };
+    if (fern(bpm / 2) < fern(bpm)) bpm /= 2;
+    return bpm;
+  }
+
+  // Festes Raster: Tempo und Versatz, bei denen die Schläge die Einsätze am besten treffen.
+  function festesRaster(env, bpm) {
+    const am = function (t) {
+      const i = t / DT, k = Math.floor(i), r = i - k;
+      return (env[k] || 0) * (1 - r) + (env[k + 1] || 0) * r;
+    };
+    const dauer = env.length * DT, mitte = dauer / 2;
+    let best = { p: -1 };
+    for (let k = -8; k <= 8; k++) {
+      const d = 60 / bpm * (1 + k * 0.002 / mitte); // höchstens 16 ms Abweichung am Rand
+      for (let v = 0; v < 1; v += 0.01) {
+        let p = 0;
+        for (let t = (mitte + v * d) % d; t < dauer; t += d) p += am(t);
+        if (p > best.p) best = { p: p, d: d, start: (mitte + v * d) % d };
+      }
+    }
+    const zeiten = [];
+    for (let t = best.start; t < dauer; t += best.d) zeiten.push(t);
+    return { fest: true, zeiten: zeiten, schlag: best.d };
+  }
+
+  function schlagRaster(env) {
+    const bpm = festesTempo(env);
+    if (bpm) return festesRaster(env, bpm);
+    const kette = schlaegeFinden(env, tempoSchaetzen(env));
+    if (kette.length < 8) throw new Error("In dieser Datei ist kein Takt zu erkennen.");
+    const abstaende = kette.slice(1).map(function (t, i) { return t - kette[i]; }).sort(function (a, b) { return a - b; });
+    return { fest: false, zeiten: glaetten(kette), schlag: abstaende[Math.floor(abstaende.length / 2)] };
+  }
+
+  function glaetten(z) {
+    return z.map(function (t, i) { return i && i < z.length - 1 ? (z[i - 1] + 2 * t + z[i + 1]) / 4 : t; });
+  }
+
+  function tempoAendern(raster, faktor) {
+    const z = raster.zeiten;
+    let neu = z;
+    if (faktor === 2) neu = z.flatMap(function (t, i) { return i < z.length - 1 ? [t, (t + z[i + 1]) / 2] : [t]; });
+    if (faktor === 0.5) {
+      const summe = function (r) { return z.reduce(function (s, t, i) { return s + (i % 2 === r ? raster.staerke[i] : 0); }, 0); };
+      const r = summe(1) > summe(0) ? 1 : 0;
+      neu = z.filter(function (t, i) { return i % 2 === r; });
+    }
+    return { fest: raster.fest, zeiten: neu, schlag: raster.schlag / faktor };
+  }
+
+  // ==========================================================================
+  // 3. Akkorde und Takte
+  // ==========================================================================
+
+  function normiert(v) {
+    let s = 0;
+    for (const x of v) s += x * x;
+    s = Math.sqrt(s) || 1;
+    return Array.from(v, function (x) { return x / s; });
+  }
+  function aehnlich(a, b) { return a.reduce(function (s, x, i) { return s + x * b[i]; }, 0); }
+
+  function zentriert(v) {
+    const mittel = v.reduce(function (s, x) { return s + x; }, 0) / v.length;
+    return normiert(v.map(function (x) { return x - mittel; }));
+  }
+
+  // Klang zwischen zwei Zeitpunkten; der Rand wird ausgespart, dort klingt noch der Nachbar.
+  function klangZwischen(reihe, von, bis) {
+    const dt = HOP_KLANG / RATE, c = new Float64Array(12), rand = (bis - von) * 0.12;
+    const a = Math.round((von + rand) / dt), b = Math.max(a + 1, Math.round((bis - rand) / dt));
+    for (let i = a; i < b && i < reihe.length; i++) for (let k = 0; k < 12; k++) c[k] += reihe[i][k];
+    return c;
+  }
+
+  // Muster für 12 Dur- und 12 Moll-Dreiklänge mit etwas Obertonanteil; je einmal
+  // ohne und mit kleiner Septime, gezählt wird beides als derselbe Dreiklang.
+  const MUSTER = [];
+  for (let art = 0; art < 2; art++) {
+    for (let g = 0; g < 12; g++) {
+      const toene = [[0, 1], [art ? 3 : 4, 0.85], [7, 0.9]];
+      MUSTER.push([toene, toene.concat([[10, 0.6]])].map(function (liste) {
+        const v = new Float64Array(12);
+        liste.forEach(function (t) {
+          const ton = (g + t[0]) % 12;
+          v[ton] += t[1];
+          v[(ton + 7) % 12] += t[1] * 0.18;
+          v[(ton + 4) % 12] += t[1] * 0.06;
+        });
+        return normiert(v);
+      }));
+    }
+  }
+  const BASS = 0.15;
+
+  function akkordPunkte(klang, bass) {
+    const k = normiert(klang), b = normiert(bass);
+    return MUSTER.map(function (m, i) {
+      const g = i % 12;
+      return Math.max(aehnlich(k, m[0]), aehnlich(k, m[1]) - 0.02) + BASS * b[g] + BASS * 0.25 * b[(g + 7) % 12];
+    });
+  }
+
+  const SPRUNG = 7;
+
+  // Taktart und Lage der „1“: Akkorde wechseln und Bässe setzen bevorzugt dort ein.
+  function taktFinden(schlagklang, betont, taktart, versatz) {
+    const n = schlagklang.length;
+    const neu = schlagklang.map(function (c, i) {
+      if (i < 2 || i > n - 2) return 0;
+      const vor = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(function (k) { return schlagklang[i - 1][k] + schlagklang[i - 2][k]; });
+      const nach = vor.map(function (x, k) { return c[k] + (schlagklang[i + 1] || c)[k]; });
+      return 1 - aehnlich(normiert(vor), normiert(nach));
+    });
+    const z = function (werte) {
+      const mittel = werte.reduce(function (s, x) { return s + x; }, 0) / n;
+      const streu = Math.sqrt(werte.reduce(function (s, x) { return s + (x - mittel) * (x - mittel); }, 0) / n) || 1;
+      return werte.map(function (x) { return Math.max(-2, Math.min(3, (x - mittel) / streu)); });
+    };
+    const a = z(neu), b = z(betont);
+    const kandidaten = [];
+    [4, 3, 2].forEach(function (m) {
+      if (taktart ? m !== taktart : m === 2) return;
+      for (let r = 0; r < m; r++) {
+        let s = 0, anzahl = 0;
+        for (let i = r; i < n; i += m) { s += a[i] + 0.45 * b[i]; anzahl++; }
+        // Bei längeren Takten ist ein zufällig hoher Wert wahrscheinlicher, daher Wurzel aus m.
+        kandidaten.push({ takt: m, p: s / anzahl / Math.sqrt(m - 1 || 1) * (m === 3 && !taktart ? 0.75 : 1) });
+      }
+    });
+    kandidaten.sort(function (x, y) { return y.p - x.p; });
+    const m = kandidaten[0].takt;
+    // Aufnahmen schieben manchmal Schläge ein (Pause, halber Takt). Ein einzelner
+    // Takt darf deshalb kürzer oder länger sein, wenn danach alles besser passt.
+    const laengen = { 2: [3], 3: [2, 4, 5], 4: [3, 5, 6] }[m];
+    const summe = [], herkunft = [];
+    for (let i = 0; i < n; i++) {
+      let best = i < m ? 0 : -Infinity, k = -1;
+      if (i >= m) { best = summe[i - m]; k = i - m; }
+      laengen.forEach(function (l) {
+        if (i >= l && summe[i - l] - SPRUNG > best) { best = summe[i - l] - SPRUNG; k = i - l; }
+      });
+      summe.push(best + a[i] + 0.45 * b[i]);
+      herkunft.push(k);
+    }
+    let i = n - m;
+    for (let k = n - m; k < n; k++) if (summe[k] > summe[i]) i = k;
+    const anfaenge = [];
+    for (; i >= 0; i = herkunft[i]) anfaenge.unshift(i);
+    const schub = versatz ? ((versatz % m) + m) % m : 0;
+    return { takt: m, anfaenge: anfaenge.map(function (x) { return x + schub; }).filter(function (x) { return x < n; }) };
+  }
+
+  // Beste Akkordfolge: Wechsel kosten etwas, auf der „1“ am wenigsten.
+  function akkordFolge(punkte, takt) {
+    const kosten = function (i) {
+      const s = i % takt;
+      if (s === 0) return 0.05;
+      return takt === 4 && s === 2 ? 0.12 : takt === 2 ? 0.25 : 0.8;
+    };
+    let vorher = null;
+    const wege = [];
+    punkte.forEach(function (p, i) {
+      const wert = p.map(function (x, a) { return x * 1.6; });
+      if (!vorher) { vorher = wert; wege.push(null); return; }
+      let b = 0;
+      vorher.forEach(function (x, a) { if (x > vorher[b]) b = a; });
+      const weg = new Int8Array(24);
+      vorher = wert.map(function (x, a) {
+        const wechsel = vorher[b] - kosten(i);
+        weg[a] = vorher[a] >= wechsel ? a : b;
+        return x + Math.max(vorher[a], wechsel);
+      });
+      wege.push(weg);
+    });
+    const folge = new Array(punkte.length);
+    let a = vorher.indexOf(Math.max.apply(null, vorher));
+    for (let i = punkte.length - 1; i >= 0; i--) { folge[i] = a; if (i) a = wege[i][a]; }
+    return folge;
+  }
+
+  // ==========================================================================
+  // 4. Wiederholungen
+  // ==========================================================================
+
+  const GLEICH = 0.75;
+
+  // Sucht wiederkehrende Teile: immer zuerst den, der am meisten Takte abdeckt.
+  // Was übrig bleibt, kommt nur einmal vor. taktklang: je Takt ein Vektor je Schlag.
+  function gliedern(taktklang) {
+    const n = taktklang.length;
+    const tafel = taktklang.map(function (x) {
+      return taktklang.map(function (y) { return x.reduce(function (s, v, q) { return s + aehnlich(v, y[q]); }, 0) / x.length; });
+    });
+    const gleich = function (i, j, laenge) {
+      let s = 0, schlechtester = 1;
+      for (let k = 0; k < laenge; k++) {
+        s += tafel[i + k][j + k];
+        schlechtester = Math.min(schlechtester, tafel[i + k][j + k]);
+      }
+      return (s / laenge + schlechtester) / 2 >= GLEICH; // ein abweichender Takt macht zwei Teile verschieden
+    };
+    const belegt = new Array(n).fill(false);
+    const frei = function (i, laenge) {
+      for (let k = i; k < i + laenge; k++) if (k >= n || belegt[k]) return false;
+      return true;
+    };
+    // Übliche Längen werden bevorzugt, ganz kurze Schnipsel nicht.
+    const gewicht = function (l) { return l === 4 ? 0.75 : l % 4 === 0 ? 1 : l % 2 === 0 ? 0.8 : 0.7; };
+    const teile = [];
+    let art = 0;
+    for (;;) {
+      let best = null;
+      for (let laenge = 4; laenge <= 16; laenge++) {
+        for (let i = 0; i + 2 * laenge <= n; i++) {
+          if (!frei(i, laenge)) continue;
+          const orte = [i];
+          for (let j = i + laenge; j + laenge <= n; j++) {
+            if (j >= orte[orte.length - 1] + laenge && frei(j, laenge) && gleich(i, j, laenge)) orte.push(j);
+          }
+          const wert = orte.length * laenge * gewicht(laenge);
+          if (orte.length > 1 && (!best || wert > best.wert)) best = { wert: wert, orte: orte, laenge: laenge };
+        }
+      }
+      if (!best) break;
+      best.orte.forEach(function (o) {
+        teile.push({ start: o, laenge: best.laenge, art: art });
+        belegt.fill(true, o, o + best.laenge);
+      });
+      art++;
+    }
+    for (let i = 0; i < n; i++) {
+      if (belegt[i]) continue;
+      let ende = i;
+      while (ende < n && !belegt[ende]) ende++;
+      teile.push({ start: i, laenge: ende - i, art: art++ });
+      i = ende;
+    }
+    teile.sort(function (x, y) { return x.start - y.start; });
+    const nummern = {};
+    teile.forEach(function (t) {
+      if (!(t.art in nummern)) nummern[t.art] = Object.keys(nummern).length;
+      t.art = nummern[t.art];
+    });
+    return teile;
+  }
+
+  // ==========================================================================
+  // 5. Alles zusammen
+  // ==========================================================================
+
+  // optionen: { tempoFaktor: 0.5|1|2, taktart: 0 (automatisch)|2|3|4, versatz: Schläge }
+  function auswerten(m, optionen) {
+    const o = Object.assign({ tempoFaktor: 1, taktart: 0, versatz: 0 }, optionen);
+    if (!m.raster) {
+      m.raster = schlagRaster(m.einsatz);
+      // Das Messfenster reicht in die Zukunft, Einsätze erscheinen darum 7 ms zu früh.
+      m.raster.zeiten = m.raster.zeiten.map(function (t) { return t + 0.007; });
+      m.raster.staerke = m.raster.zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; });
+    }
+    const raster = tempoAendern(m.raster, o.tempoFaktor);
+    const grenzen = hoerbar(m);
+    const zeiten = raster.zeiten.filter(function (t) { return t > grenzen[0] - raster.schlag * 0.5 && t < grenzen[1] + raster.schlag * 0.25; });
+    const ende = zeiten[zeiten.length - 1] + raster.schlag;
+    const bisZeit = function (i) { return i + 1 < zeiten.length ? zeiten[i + 1] : ende; };
+    const klang = zeiten.map(function (t, i) { return klangZwischen(m.klang, t, bisZeit(i)); });
+    const bass = zeiten.map(function (t, i) { return klangZwischen(m.bass, t, bisZeit(i)); });
+    const betont = zeiten.map(function (t) {
+      const i = Math.round(t / DT);
+      let w = 0;
+      for (let k = -3; k <= 3; k++) w = Math.max(w, m.tief[i + k] || 0);
+      return w;
+    });
+    const lage = taktFinden(klang, betont, o.taktart, o.versatz);
+    const takt = lage.takt;
+    // Je Takt genau so viele Schläge, wie die Taktart hat; überzählige klingen im letzten mit.
+    const einzeln = [], zeitTakt = [], schlagklang = [];
+    lage.anfaenge.forEach(function (von, t) {
+      const bis = lage.anfaenge[t + 1] === undefined ? von + takt : lage.anfaenge[t + 1];
+      if (bis > zeiten.length) return;
+      zeitTakt.push(zeiten[von]);
+      for (let s = 0; s < takt; s++) {
+        const i = Math.min(von + s, bis - 1);
+        einzeln.push(akkordPunkte(klang[i], bass[i]));
+        schlagklang.push(zentriert(Array.from(klang[i])));
+      }
+    });
+    const anzahl = zeitTakt.length;
+    if (anzahl < 2) throw new Error("Die Aufnahme ist zu kurz.");
+    const taktklang = zeitTakt.map(function (_, t) { return einzeln.slice(t * takt, (t + 1) * takt).map(zentriert); });
+    const teile = gliedern(taktklang);
+
+    // Was sich wiederholt, wird gemeinsam gehört: Das mittelt Gesang und Geräusche heraus.
+    const gemeinsam = einzeln.slice();
+    teile.forEach(function (teil) {
+      const gleiche = teile.filter(function (x) { return x.art === teil.art && x.laenge === teil.laenge; });
+      if (gleiche.length < 2) return;
+      for (let i = 0; i < teil.laenge * takt; i++) {
+        gemeinsam[teil.start * takt + i] = einzeln[0].map(function (_, a) {
+          return gleiche.reduce(function (s, g) { return s + einzeln[g.start * takt + i][a]; }, 0) / gleiche.length;
+        });
+      }
+    });
+    const folge = akkordFolge(gemeinsam, takt);
+
+    const takte = [];
+    for (let t = 0; t < anzahl; t++) {
+      takte.push({ zeit: zeitTakt[t], akkorde: folge.slice(t * takt, (t + 1) * takt) });
+    }
+    // Wiederholungen bekommen dieselben Akkorde wie ihr erstes Auftreten.
+    teile.forEach(function (teil) {
+      const vorbild = teile.find(function (x) { return x.art === teil.art && x.laenge === teil.laenge; });
+      for (let k = 0; k < teil.laenge; k++) takte[teil.start + k].akkorde = takte[vorbild.start + k].akkorde.slice();
+    });
+    return {
+      schlagklang: schlagklang, bpm: 60 / raster.schlag, fest: raster.fest, taktart: takt, teile: teile, takte: takte,
+      ende: Math.min(ende, zeitTakt[anzahl - 1] + takt * raster.schlag)
+    };
+  }
+
+  // Legt eine vorhandene Partitur an die Aufnahme an: In welchem Takt der Musik
+  // beginnt sie? soll: je Schlag ab dem ersten vollen Takt die Tonklassen (0 bis 11).
+  function anlegen(m, soll, takt) {
+    const lagen = [];
+    [1, 0.5, 2].forEach(function (faktor) {
+      let e;
+      try { e = auswerten(m, { tempoFaktor: faktor, taktart: takt }); } catch (fehler) { return; }
+      const laenge = e.schlagklang.length;
+      for (let t = 0; t < e.takte.length; t++) {
+        let s = 0, anzahl = 0;
+        for (let i = 0; i < soll.length && t * takt + i < laenge; i++) {
+          soll[i].forEach(function (ton) { s += e.schlagklang[t * takt + i][ton]; anzahl++; });
+        }
+        const ueberlappt = Math.min(soll.length, laenge - t * takt) / soll.length;
+        if (t && ueberlappt < 0.6) break;
+        // Ohne Töne (nur Rhythmusinstrumente) bleibt es beim ersten Takt der Musik.
+        const p = (anzahl ? s / anzahl * Math.sqrt(Math.min(1, ueberlappt)) : 0) - (faktor === 1 ? 0 : 0.03);
+        lagen.push({ p: p, faktor: faktor, takt: t, zeiten: e.takte.slice(t).map(function (x) { return x.zeit; }), toene: anzahl });
+      }
+    });
+    if (!lagen.length) return null;
+    const beste = lagen.reduce(function (a, b) { return b.p > a.p ? b : a; });
+    // Spätere Strophen klingen oft ebenso gut: Gemeint ist die erste, die passt.
+    return lagen.find(function (l) { return l.faktor === beste.faktor && l.p >= beste.p * 0.85; });
+  }
+
+  // Taktanfänge als Angabe für die Animation: gleichmäßig = Tempo und Start, sonst einzeln.
+  function synchron(zeiten, vpt) {
+    const n = zeiten.length - 1;
+    const runden = function (t) { return Math.round(t * 1000) / 1000; };
+    const abstaende = zeiten.slice(1).map(function (t, i) { return t - zeiten[i]; }).sort(function (a, b) { return a - b; });
+    const dauer = (zeiten[n] - zeiten[0]) / n;
+    const gleich = zeiten.every(function (t, i) { return Math.abs(t - zeiten[0] - i * dauer) < 0.02; });
+    const takt = gleich ? dauer : abstaende[Math.floor(n / 2)];
+    return { bpm: Math.round(vpt * 60 / takt * 1000) / 1000, start: runden(zeiten[0]), anker: gleich ? null : zeiten.map(runden) };
+  }
+
+  const NAMEN = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "H"];
+  function akkordName(i) { return NAMEN[i % 12] + (i >= 12 ? "m" : ""); }
+
+  // Kurzschreibweise eines Taktes: "C", "C G" oder bei ungleicher Aufteilung je Schlag ein Akkord.
+  function taktText(akkorde) {
+    const n = akkorde.map(function (a) { return typeof a === "number" ? akkordName(a) : a; });
+    if (n.every(function (x) { return x === n[0]; })) return n[0];
+    if (n.length === 4 && n[0] === n[1] && n[2] === n[3]) return n[0] + " " + n[2];
+    return n.join(" ");
+  }
+
+  PG.Analyse = { RATE: RATE, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, akkordName: akkordName, taktText: taktText };
+})();

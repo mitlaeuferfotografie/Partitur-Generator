@@ -14,25 +14,32 @@ Fachlicher Hintergrund und Entscheidungen stehen in
 [`Konzeptnotiz_Spiel-mit-Partitur_fuer_Code.md`](../Spiel-mit-Partitur/Konzeptnotiz_Spiel-mit-Partitur_fuer_Code.md)
 (im Musikunterricht-Ordner, nicht Teil dieses Repos).
 
-## Funktionsumfang (Version 1)
+## Funktionsumfang
 
-- Lied anlegen: Titel, Taktart (2/4, 3/4, 4/4), Auftakt (in Vierteln)
+- **Lied einfügen:** Liedtext mit Akkorden (über den Zeilen, als `[C]` im Text
+  oder ChordPro) wird zu Abschnitten, Ablauf, Silben und Boomwhacker-Tönen
+  (Grundton oder ganzer Dreiklang, auf Wunsch transponiert)
+- **Aus Musikdatei:** Tempo, Taktanfänge, Akkorde und wiederkehrende Teile werden
+  aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
+  Text wird nicht erkannt. Die Animation ist danach gleich synchron
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
-  beliebig vielen Textstrophen und freiem Ablauf (Bausteine mehrfach nutzbar)
-- Bis zu 3 Stimmen, je ein Instrument aus 27 Klassen-Instrumenten (eigene
-  SVG-Symbole) oder Boomwhacker
-- Klangarten Punkt-/Schwebe-/Bewegungsklang mit automatischer Anschlag/Stopp-
-  Logik (pro Stimme änderbar)
-- Text-Ebene: Silben/Wörter frei über den Kästchen verschiebbar (Startzustand
-  gleichmäßig verteilt)
-- Zwei Ansichten: ausgeschrieben (linear) und kompakt (mit Wiederholungen,
-  gestapelten Strophentexten)
-- Tonname im Kästchen (abschaltbar)
-- Tafel-Vollbild
-- Speichern/Laden als `.json`-Datei, Autosave im Browser (`localStorage`)
-- Druck über den Browser (Gesamtpartitur oder gefilterte Einzelstimme(n))
+  mehreren Textstrophen und freiem Ablauf; Taktarten 2/4, 3/4, 4/4, Auftakt
+- Bis zu 3 Stimmen aus 28 Instrumenten mit eigenen SVG-Symbolen
+- Kästchen antippen oder darüberwischen, fertige Begleitmuster über das
+  Instrument links, Rückgängig/Wiederholen (Strg+Z / Strg+Y)
+- Punkt-, Schwebe- und Bewegungsklang mit Anschlag und Stopp: Bei Schwebe- und
+  Bewegungsklang setzt der erste Tipp den Anschlag, der zweite den Stopp
+- Silben frei verschiebbar; getrennt wird nur an eingegebenen Bindestrichen
+- Ansicht ausgeschrieben oder kompakt
+- **Tafel:** Vollbild, seitenweise (Tippen rechts/links, Pfeiltasten)
+- **Druck:** A4 quer, Auswahl von Stimmen und Abschnitten, S/W-Modus
+- **Mitspiel-Animation:** Töne fallen oder laufen auf eine Linie zu, synchron zu
+  eigener Musikdatei, YouTube-Video oder Metronom. Synchronisiert wird
+  automatisch (Musikdatei) oder durch Tippen auf die „1“ jedes Taktes. Export als Video (nicht bei YouTube)
+- Speichern/Öffnen als `.partitur.json`, Autosave im Browser
 
-Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend.
+Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Musikdateien bleiben auf
+dem Gerät. YouTube wird erst geladen, wenn man dort auf „Laden“ klickt.
 
 ## Lokal starten
 
@@ -40,34 +47,39 @@ Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend.
 node serve.js
 ```
 
-Dann `http://localhost:5179` öffnen. (Ein einfacher `fetch()`-Aufruf für das
-Beispiellied braucht einen Server statt `file://`.)
+Dann `http://localhost:5179` öffnen. Bis auf YouTube funktioniert auch ein
+Doppelklick auf `index.html`.
 
 ## Dateien
 
 ```
-index.html                 Einzige HTML-Seite (Editor + Tafel-Ansicht)
-style.css
-model.js                   Datenmodell, localStorage, JSON-Export/Import
-render.js                  Partitur-Rendering
-print.js                   Druck-Dialog
-script.js                  UI-Verdrahtung
+index.html                 Einzige HTML-Seite
+style.css                  Partitur-Maße in cqw (Prozent der Blattbreite)
+model.js                   Datenmodell, Speichern/Laden
+import.js                  Liedtext mit Akkorden -> Lied
+render.js                  Partitur als CSS-Raster (ein Raster je System)
+print.js                   Druck-Dialog und Druckblatt
+script.js                  Oberfläche, Kästchen-Eingabe, Tafel
+analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
+musik.js                   Dialog „Aus Musikdatei“
+animation.js               Mitspiel-Animation, Synchronisation, Videoexport
 data/instrumente.js        Instrumentenkatalog
-data/boomwhacker-farben.js Boomwhacker-Farbkonstanten
-assets/instrumente/*.svg   27 Instrumentensymbole
-beispiel-lied.json         Beispiel mit gemeinfreiem Liedtext (Platzhalter)
+data/boomwhacker-farben.js Farbkonstanten
+data/beispiel-lied.js      Beispiel „Alle meine Entchen“ (gemeinfrei)
+assets/instrumente/*.svg   Instrumentensymbole
 ```
 
 ## Hinweise
 
-- **Boomwhacker-Chromatik:** Für die diatonischen Grundfarben gibt die
-  Lehrkraft die Farben vor. Für die chromatischen Zwischentöne (C♯, D♯, F♯,
-  G♯, A♯) gibt es keine einheitliche offizielle Hex-Tabelle; sie wurden in
-  `data/boomwhacker-farben.js` als Mischfarbe der Nachbartöne gewählt und
-  sollten bei Bedarf mit dem echten Boomwhacker-Set abgeglichen werden.
-- **Urheberrecht:** Nur gemeinfreie Liedtexte oder Platzhaltertext ins
-  öffentliche Repo. Das Beispiellied nutzt das traditionelle, gemeinfreie Lied
-  „Alle meine Entchen“.
-- **Impressum:** Offen, siehe Abschnitt 9 der Konzeptnotiz — muss vor
-  Veröffentlichung auf das Impressum von `mitlaeuferfotografie.github.io`
-  verlinkt werden (aktuell Platzhalter-Link in `index.html`).
+- **Boomwhacker-Chromatik:** Die Farben der Halbtöne sind Mischfarben der
+  Nachbartöne und sollten mit dem echten Set abgeglichen werden.
+- **Agogo** ist als Punktklang voreingestellt (in der Konzeptnotiz nicht
+  festgelegt).
+- **Musikerkennung:** Ergebnis ist ein Entwurf. Verglichen mit gedruckten Noten
+  stimmten bei neun Aufnahmen je nach Lied etwa 70 bis 100 % der Schläge; am besten bei klarer
+  Begleitung und gleichmäßigem Tempo, schwächer bei jazzigen Akkorden. Erkannt
+  werden nur Dur- und Moll-Dreiklänge.
+- **Urheberrecht:** Nur gemeinfreie Liedtexte oder Platzhaltertext ins Repo.
+- **Spotify/YouTube:** Eine automatische Analyse von Songs dieser Dienste ist
+  nicht vorgesehen: Spotify hat die Analyse-Schnittstelle für neue Apps
+  geschlossen, YouTube untersagt das Herauslösen der Tonspur.

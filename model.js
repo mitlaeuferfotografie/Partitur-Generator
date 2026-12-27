@@ -1,329 +1,472 @@
-// Datenmodell: Lied / Stimmen / Bausteine / Ablauf, localStorage-Autosave,
-// JSON-Export/Import. Reine Datenfunktionen, kein DOM-Zugriff hier.
+// Datenmodell: Lied / Stimmen / Bausteine / Ablauf, Autosave, JSON-Export/Import.
+// Reine Datenfunktionen, kein Zugriff auf die Oberfläche.
 window.PG = window.PG || {};
 
-window.PG.VIERTEL_PRO_TAKT = { "2/4": 2, "3/4": 3, "4/4": 4 };
-window.PG.MAX_STIMMEN = 3;
+(function () {
+  "use strict";
+  const PG = window.PG;
 
-var _idCounter = 0;
-function neueId(prefix) {
-  _idCounter += 1;
-  return prefix + "_" + Date.now().toString(36) + "_" + _idCounter;
-}
+  PG.VIERTEL_PRO_TAKT = { "2/4": 2, "3/4": 3, "4/4": 4 };
+  PG.MAX_STIMMEN = 3;
+  PG.MAX_TAKTE = 64;
+  PG.TYPEN = ["Intro", "Strophe", "Refrain", "Zwischenteil", "Outro"];
 
-function viertelProTakt(taktart) {
-  return window.PG.VIERTEL_PRO_TAKT[taktart] || 4;
-}
-
-// --- Zellen -----------------------------------------------------------
-
-function leereZelle(instrumentId) {
-  var instr = window.PG.instrumentById(instrumentId);
-  if (instr && instr.istBoomwhacker) {
-    return { anschlag: null, stopp: false };
+  let zaehler = 0;
+  function neueId(prefix) {
+    zaehler += 1;
+    return prefix + "_" + Date.now().toString(36) + "_" + zaehler;
   }
-  return { anschlag: false, stopp: false };
-}
 
-function zellenFuerLaenge(instrumentId, laengeViertel, alt) {
-  var zellen = [];
-  for (var i = 0; i < laengeViertel; i++) {
-    zellen.push((alt && alt[i]) ? alt[i] : leereZelle(instrumentId));
+  function viertelProTakt(taktart) {
+    return PG.VIERTEL_PRO_TAKT[taktart] || 4;
   }
-  return zellen;
-}
 
-// Stellt sicher, dass jeder Baustein für jede Stimme ein Zellen-Array der
-// richtigen Länge hat (nach Länge-Änderung, neuer Stimme, Instrumentwechsel).
-function syncZellen(lied) {
-  var alleBausteine = lied.bausteine.slice();
-  if (lied.auftaktBaustein) alleBausteine.push(lied.auftaktBaustein);
+  function begrenze(wert, min, max) {
+    return Math.min(max, Math.max(min, wert));
+  }
 
-  alleBausteine.forEach(function (b) {
-    var neu = {};
-    lied.stimmen.forEach(function (s) {
-      var bestehend = b.zellen[s.id];
-      neu[s.id] = zellenFuerLaenge(s.instrument, b.laengeViertel, bestehend);
+  function istBoomwhacker(stimme) {
+    return stimme.instrument === "boomwhacker";
+  }
+
+  // Schwebe- und Bewegungsklang werden zu Blöcken zusammengefasst (Konzeptnotiz Abschnitt 4).
+  function klingtNach(stimme) {
+    return !istBoomwhacker(stimme) && stimme.klangart !== "punkt";
+  }
+
+  // --- Zellen -------------------------------------------------------------
+
+  function passendeZelle(stimme, alt) {
+    const anschlag = alt ? alt.anschlag : null;
+    if (istBoomwhacker(stimme)) {
+      const ton = anschlag === true ? "C" : anschlag;
+      return { anschlag: PG.BOOMWHACKER_FARBEN[ton] ? ton : null, stopp: false };
+    }
+    return { anschlag: !!anschlag, stopp: !!(alt && alt.stopp) };
+  }
+
+  function alleBausteine(lied) {
+    return lied.auftaktBaustein ? lied.bausteine.concat(lied.auftaktBaustein) : lied.bausteine;
+  }
+
+  function syncZellen(lied) {
+    alleBausteine(lied).forEach(function (b) {
+      const neu = {};
+      lied.stimmen.forEach(function (s) {
+        const alt = (b.zellen && b.zellen[s.id]) || [];
+        neu[s.id] = Array.from({ length: b.laengeViertel }, function (_, i) { return passendeZelle(s, alt[i]); });
+      });
+      b.zellen = neu;
     });
-    b.zellen = neu;
-  });
-}
-
-// --- Fabrikfunktionen ---------------------------------------------------
-
-function neueStimme(instrumentId) {
-  var instr = window.PG.instrumentById(instrumentId) || window.PG.INSTRUMENTE[0];
-  return {
-    id: neueId("stimme"),
-    instrument: instr.id,
-    klangart: instr.klangart,
-    name: instr.name
-  };
-}
-
-function neuerBaustein(typ, laengeTakte, taktart, hatText) {
-  var laengeViertel = Math.max(1, laengeTakte) * viertelProTakt(taktart);
-  return {
-    id: neueId("baustein"),
-    typ: typ,
-    laengeTakte: Math.max(1, laengeTakte),
-    laengeViertel: laengeViertel,
-    texte: hatText ? [{ label: "Strophe 1", silben: [] }] : [],
-    zellen: {}
-  };
-}
-
-function neuesLied() {
-  var lied = {
-    titel: "",
-    taktart: "4/4",
-    auftakt: null,
-    auftaktBaustein: null,
-    tonnameAnzeigen: true,
-    ansicht: "ausgeschrieben",
-    stimmen: [neueStimme("boomwhacker")],
-    bausteine: [],
-    ablauf: []
-  };
-  syncZellen(lied);
-  return lied;
-}
-
-// --- Bausteine / Stimmen / Ablauf verwalten -----------------------------
-
-function baustandLaengeAendern(lied, baustein, laengeTakte) {
-  baustein.laengeTakte = Math.max(1, laengeTakte);
-  baustein.laengeViertel = baustein.laengeTakte * viertelProTakt(lied.taktart);
-  syncZellen(lied);
-}
-
-function taktartAendern(lied, taktart) {
-  lied.taktart = taktart;
-  lied.bausteine.forEach(function (b) {
-    b.laengeViertel = b.laengeTakte * viertelProTakt(taktart);
-  });
-  syncZellen(lied);
-}
-
-function auftaktSetzen(lied, viertel) {
-  if (!viertel || viertel <= 0) {
-    lied.auftakt = null;
-    lied.auftaktBaustein = null;
-    return;
   }
-  lied.auftakt = { viertel: viertel };
-  if (!lied.auftaktBaustein) {
-    lied.auftaktBaustein = {
-      id: "auftakt",
-      typ: "Intro",
-      istAuftakt: true,
-      laengeViertel: viertel,
-      texte: [{ label: "Auftakt", silben: [] }],
+
+  // Blöcke vom Anschlag bis zum nächsten Anschlag oder Stopp. `ende` ist exklusiv.
+  function bloecke(zellen) {
+    const liste = [];
+    let offen = null;
+    zellen.forEach(function (z, i) {
+      if ((z.anschlag || z.stopp) && offen) {
+        offen.ende = i;
+        liste.push(offen);
+        offen = null;
+      }
+      if (z.anschlag) {
+        offen = { start: i, ende: zellen.length };
+        if (z.stopp) {
+          offen.ende = i + 1;
+          offen.gedaempft = true;
+          liste.push(offen);
+          offen = null;
+        }
+      }
+    });
+    if (offen) liste.push(offen);
+    return liste;
+  }
+
+  // --- Text / Silben -------------------------------------------------------
+
+  // Eine Silbe, die im Wort weitergeht, endet auf "-". Getrennt wird nur dort,
+  // wo die Lehrkraft Bindestriche eingibt (keine automatische Silbentrennung).
+  function zerlegeZeile(zeile) {
+    const silben = [];
+    zeile.trim().split(/\s+/).filter(Boolean).forEach(function (wort) {
+      const teile = wort.split("-");
+      teile.forEach(function (teil, i) {
+        if (!teil) return;
+        const gehtWeiter = teile.slice(i + 1).some(Boolean);
+        silben.push(teil + (gehtWeiter ? "-" : ""));
+      });
+    });
+    return silben;
+  }
+
+  // Schätzt nur, wie viel Platz ein ungetrenntes Wort braucht.
+  function silbenGewicht(text) {
+    if (text.endsWith("-")) return 1;
+    const vokale = text.match(/[aeiouyäöüéèà]+/gi);
+    return Math.max(1, vokale ? vokale.length : 1);
+  }
+
+  // zeilen: [{ text, start, laenge }] in Vierteln
+  function silbenAusZeilen(zeilen) {
+    const ergebnis = [];
+    zeilen.forEach(function (zeile) {
+      const silben = zerlegeZeile(zeile.text);
+      const summe = silben.reduce(function (s, t) { return s + silbenGewicht(t); }, 0);
+      if (!summe) return;
+      const schritt = zeile.laenge / summe;
+      const raster = schritt >= 1 ? 1 : schritt >= 0.5 ? 0.5 : 0.05;
+      let bisher = 0;
+      silben.forEach(function (text, i) {
+        const roh = Math.floor((bisher * schritt) / raster + 0.001) * raster;
+        const silbe = { text: text, position: Math.round((zeile.start + roh) * 100) / 100 };
+        if (i === 0 && ergebnis.length) silbe.neueZeile = true;
+        ergebnis.push(silbe);
+        bisher += silbenGewicht(text);
+      });
+    });
+    return ergebnis;
+  }
+
+  function silbenAusText(text, laengeViertel) {
+    const zeilen = (text || "").split("\n").filter(function (z) { return z.trim(); });
+    const anteil = laengeViertel / (zeilen.length || 1);
+    return silbenAusZeilen(zeilen.map(function (z, i) {
+      return { text: z, start: i * anteil, laenge: anteil };
+    }));
+  }
+
+  function textAlsString(baustein, textIndex) {
+    const t = baustein.texte[textIndex];
+    if (!t) return "";
+    return t.silben.reduce(function (summe, s, i) {
+      if (i === 0) return s.text;
+      const davor = t.silben[i - 1].text;
+      const trenner = s.neueZeile ? "\n" : davor.endsWith("-") ? "" : " ";
+      return summe + trenner + s.text;
+    }, "");
+  }
+
+  function textSetzen(baustein, textIndex, text) {
+    const t = baustein.texte[textIndex];
+    const neu = silbenAusText(text, baustein.laengeViertel);
+    // Gleiche Silbenzahl heißt: nur ein Tippfehler korrigiert, Positionen bleiben.
+    if (neu.length === t.silben.length) {
+      neu.forEach(function (s, i) { s.position = t.silben[i].position; });
+    }
+    t.silben = neu;
+  }
+
+  function textNeuVerteilen(baustein, textIndex) {
+    baustein.texte[textIndex].silben = silbenAusText(textAlsString(baustein, textIndex), baustein.laengeViertel);
+  }
+
+  function textHinzufuegen(baustein) {
+    const nr = baustein.texte.length + 1;
+    baustein.texte.push({ label: baustein.typ === "Strophe" ? "Strophe " + nr : "Text " + nr, silben: [] });
+  }
+
+  function textEntfernen(lied, baustein, textIndex) {
+    baustein.texte.splice(textIndex, 1);
+    lied.ablauf.forEach(function (a) {
+      if (a.bausteinId !== baustein.id || a.textIndex == null) return;
+      if (a.textIndex === textIndex) a.textIndex = baustein.texte.length ? 0 : null;
+      else if (a.textIndex > textIndex) a.textIndex -= 1;
+    });
+  }
+
+  function silbePositionSetzen(baustein, textIndex, silbeIndex, position) {
+    const silbe = baustein.texte[textIndex].silben[silbeIndex];
+    silbe.position = Math.round(begrenze(position, 0, baustein.laengeViertel - 0.1) * 100) / 100;
+  }
+
+  function silbenSkalieren(baustein, faktor) {
+    baustein.texte.forEach(function (t) {
+      t.silben.forEach(function (s) { s.position = Math.round(s.position * faktor * 100) / 100; });
+    });
+  }
+
+  // --- Lied, Stimmen, Bausteine, Ablauf ------------------------------------
+
+  function neueStimme(instrumentId) {
+    const instr = PG.instrumentById(instrumentId);
+    return { id: neueId("stimme"), instrument: instr.id, klangart: instr.klangart, name: instr.name };
+  }
+
+  function neuesLied() {
+    return {
+      titel: "",
+      taktart: "4/4",
+      auftaktBaustein: null,
+      tonnameAnzeigen: true,
+      ansicht: "ausgeschrieben",
+      takteProZeile: 4,
+      abschnittNeueZeile: true,
+      stimmen: [neueStimme("boomwhacker")],
+      bausteine: [],
+      ablauf: [],
+      // quelle: metronom | datei | youtube; start: Sekunde, in der Takt 1 beginnt;
+      // anker: Zeiten aller Taktanfänge, falls das Tempo der Musik schwankt
+      animation: { quelle: "metronom", youtube: "", dateiname: "", bpm: 100, start: 0, anker: null }
+    };
+  }
+
+  function bausteinHinzufuegen(lied, typ, laengeTakte) {
+    const hatText = typ === "Strophe" || typ === "Refrain";
+    const b = {
+      id: neueId("baustein"),
+      typ: typ,
+      name: typ,
+      laengeTakte: laengeTakte,
+      laengeViertel: laengeTakte * viertelProTakt(lied.taktart),
+      texte: hatText ? [{ label: typ === "Strophe" ? "Strophe 1" : typ, silben: [] }] : [],
       zellen: {}
     };
-  } else {
-    lied.auftaktBaustein.laengeViertel = viertel;
+    lied.bausteine.push(b);
+    syncZellen(lied);
+    return b;
   }
-  syncZellen(lied);
-}
 
-function stimmeHinzufuegen(lied, instrumentId) {
-  if (lied.stimmen.length >= window.PG.MAX_STIMMEN) return null;
-  var s = neueStimme(instrumentId);
-  lied.stimmen.push(s);
-  syncZellen(lied);
-  return s;
-}
-
-function stimmeEntfernen(lied, stimmeId) {
-  lied.stimmen = lied.stimmen.filter(function (s) { return s.id !== stimmeId; });
-  var alle = lied.bausteine.slice();
-  if (lied.auftaktBaustein) alle.push(lied.auftaktBaustein);
-  alle.forEach(function (b) { delete b.zellen[stimmeId]; });
-}
-
-function stimmeInstrumentAendern(lied, stimmeId, instrumentId) {
-  var s = lied.stimmen.find(function (x) { return x.id === stimmeId; });
-  if (!s) return;
-  var instr = window.PG.instrumentById(instrumentId);
-  var warAutomatischerName = (s.name === window.PG.instrumentById(s.instrument).name);
-  s.instrument = instr.id;
-  s.klangart = instr.klangart;
-  if (warAutomatischerName) s.name = instr.name;
-  syncZellen(lied);
-}
-
-function baustandHinzufuegen(lied, typ, laengeTakte, hatText) {
-  var b = neuerBaustein(typ, laengeTakte, lied.taktart, hatText);
-  lied.bausteine.push(b);
-  syncZellen(lied);
-  return b;
-}
-
-function baustandEntfernen(lied, bausteinId) {
-  lied.bausteine = lied.bausteine.filter(function (b) { return b.id !== bausteinId; });
-  lied.ablauf = lied.ablauf.filter(function (a) { return a.bausteinId !== bausteinId; });
-}
-
-function baustandDuplizieren(lied, bausteinId) {
-  var original = lied.bausteine.find(function (b) { return b.id === bausteinId; });
-  if (!original) return null;
-  var kopie = JSON.parse(JSON.stringify(original));
-  kopie.id = neueId("baustein");
-  kopie.typ = original.typ;
-  lied.bausteine.push(kopie);
-  return kopie;
-}
-
-function ablaufHinzufuegen(lied, bausteinId, textIndex) {
-  lied.ablauf.push({ id: neueId("ablauf"), bausteinId: bausteinId, textIndex: (textIndex == null ? null : textIndex) });
-}
-
-function ablaufEntfernen(lied, ablaufId) {
-  lied.ablauf = lied.ablauf.filter(function (a) { return a.id !== ablaufId; });
-}
-
-function ablaufVerschieben(lied, ablaufId, richtung) {
-  var idx = lied.ablauf.findIndex(function (a) { return a.id === ablaufId; });
-  if (idx < 0) return;
-  var neuIdx = idx + richtung;
-  if (neuIdx < 0 || neuIdx >= lied.ablauf.length) return;
-  var tmp = lied.ablauf[idx];
-  lied.ablauf[idx] = lied.ablauf[neuIdx];
-  lied.ablauf[neuIdx] = tmp;
-}
-
-// Baut die lineare Zeitachse für die Darstellung: Auftakt (falls vorhanden)
-// gefolgt vom Ablauf. Jeder Eintrag verweist auf Baustein + Textstrophe.
-function ablaufZeitachse(lied) {
-  var zeitachse = [];
-  if (lied.auftaktBaustein) {
-    zeitachse.push({ baustein: lied.auftaktBaustein, textIndex: 0, istAuftakt: true });
+  function bausteinLaengeSetzen(lied, baustein, laengeTakte) {
+    const alt = baustein.laengeViertel;
+    baustein.laengeTakte = begrenze(laengeTakte || 1, 1, PG.MAX_TAKTE);
+    baustein.laengeViertel = baustein.laengeTakte * viertelProTakt(lied.taktart);
+    // Beim Verlängern bleiben die Silben stehen, beim Kürzen müssen alle sichtbar bleiben.
+    if (baustein.laengeViertel < alt) silbenSkalieren(baustein, baustein.laengeViertel / alt);
+    syncZellen(lied);
   }
-  lied.ablauf.forEach(function (a) {
-    var b = lied.bausteine.find(function (x) { return x.id === a.bausteinId; });
-    if (b) zeitachse.push({ baustein: b, textIndex: a.textIndex, istAuftakt: false, ablaufId: a.id });
-  });
-  return zeitachse;
-}
 
-// --- Text / Silben -------------------------------------------------------
-
-// Verteilt die Wörter eines Strophentexts gleichmäßig über die Kästchen des
-// Bausteins (Startzustand). Worttrennung per Leerzeichen; Silbentrennung
-// erfolgt durch Bindestriche in der Eingabe (keine automatische Trennung).
-function silbenAusText(text, laengeViertel) {
-  var woerter = (text || "").trim().split(/\s+/).filter(function (w) { return w.length > 0; });
-  if (!woerter.length) return [];
-  var schritt = laengeViertel / woerter.length;
-  return woerter.map(function (wort, i) {
-    return { text: wort, position: Math.round((i * schritt) * 100) / 100 };
-  });
-}
-
-function baustandTextHinzufuegen(baustein, label, text) {
-  baustein.texte.push({ label: label, silben: silbenAusText(text, baustein.laengeViertel) });
-}
-
-function baustandTextAktualisieren(baustein, textIndex, text) {
-  var t = baustein.texte[textIndex];
-  if (!t) return;
-  t.silben = silbenAusText(text, baustein.laengeViertel);
-}
-
-function baustandTextAlsString(baustein, textIndex) {
-  var t = baustein.texte[textIndex];
-  if (!t) return "";
-  return t.silben.slice().sort(function (a, b) { return a.position - b.position; })
-    .map(function (s) { return s.text; }).join(" ");
-}
-
-function baustandTextEntfernen(baustein, textIndex) {
-  baustein.texte.splice(textIndex, 1);
-}
-
-function silbePositionSetzen(baustein, textIndex, silbeIndex, neuePosition) {
-  var t = baustein.texte[textIndex];
-  if (!t || !t.silben[silbeIndex]) return;
-  var max = Math.max(0, baustein.laengeViertel - 0.1);
-  t.silben[silbeIndex].position = Math.min(max, Math.max(0, neuePosition));
-}
-
-// --- Speichern / Laden ---------------------------------------------------
-
-var STORAGE_KEY = "partitur-generator:lied";
-
-function autosave(lied) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(lied));
-  } catch (e) { /* localStorage evtl. nicht verfügbar - kein Abbruch */ }
-}
-
-function autosaveLaden() {
-  try {
-    var raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch (e) {
-    return null;
+  function taktartSetzen(lied, taktart) {
+    const alt = viertelProTakt(lied.taktart);
+    const neu = viertelProTakt(taktart);
+    lied.taktart = taktart;
+    lied.bausteine.forEach(function (b) {
+      Object.keys(b.zellen).forEach(function (id) {
+        const zellen = [];
+        for (let t = 0; t < b.laengeTakte; t++) {
+          for (let v = 0; v < neu; v++) zellen.push(v < alt ? b.zellen[id][t * alt + v] : null);
+        }
+        b.zellen[id] = zellen;
+      });
+      b.laengeViertel = b.laengeTakte * neu;
+      silbenSkalieren(b, neu / alt);
+    });
+    if (lied.auftaktBaustein) auftaktSetzen(lied, lied.auftaktBaustein.laengeViertel);
+    syncZellen(lied);
   }
-}
 
-function liedZuJSON(lied) {
-  return JSON.stringify({ app: "Partitur-Generator", version: 1, lied: lied }, null, 2);
-}
-
-function liedAusJSON(text) {
-  var daten = JSON.parse(text);
-  var lied = daten.lied || daten; // falls jemand nur das Lied-Objekt speichert
-  if (!lied.stimmen || !lied.bausteine || !lied.ablauf) {
-    throw new Error("Datei enthält keine gültige Partitur.");
+  // Ein Auftakt ist immer kürzer als ein ganzer Takt.
+  function auftaktSetzen(lied, viertel) {
+    viertel = begrenze(viertel || 0, 0, viertelProTakt(lied.taktart) - 1);
+    if (!viertel) {
+      lied.auftaktBaustein = null;
+      return;
+    }
+    const b = lied.auftaktBaustein || {
+      id: "auftakt", typ: "Auftakt", name: "Auftakt", istAuftakt: true, zellen: {},
+      laengeViertel: viertel, texte: [{ label: "Auftakt", silben: [] }]
+    };
+    if (viertel < b.laengeViertel) silbenSkalieren(b, viertel / b.laengeViertel);
+    b.laengeViertel = viertel;
+    lied.auftaktBaustein = b;
+    syncZellen(lied);
   }
-  syncZellen(lied);
-  return lied;
-}
 
-function liedDownload(lied, dateiname) {
-  var blob = new Blob([liedZuJSON(lied)], { type: "application/json" });
-  var url = URL.createObjectURL(blob);
-  var a = document.createElement("a");
-  a.href = url;
-  a.download = dateiname || ((lied.titel || "partitur").replace(/[^\w\-]+/g, "_") + ".partitur.json");
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
+  function stimmeHinzufuegen(lied, instrumentId) {
+    if (lied.stimmen.length >= PG.MAX_STIMMEN) return;
+    lied.stimmen.push(neueStimme(instrumentId));
+    syncZellen(lied);
+  }
 
-window.PG.Model = {
-  neuesLied: neuesLied,
-  neueStimme: neueStimme,
-  neuerBaustein: neuerBaustein,
-  neueId: neueId,
-  viertelProTakt: viertelProTakt,
-  leereZelle: leereZelle,
-  syncZellen: syncZellen,
-  baustandLaengeAendern: baustandLaengeAendern,
-  taktartAendern: taktartAendern,
-  auftaktSetzen: auftaktSetzen,
-  stimmeHinzufuegen: stimmeHinzufuegen,
-  stimmeEntfernen: stimmeEntfernen,
-  stimmeInstrumentAendern: stimmeInstrumentAendern,
-  baustandHinzufuegen: baustandHinzufuegen,
-  baustandEntfernen: baustandEntfernen,
-  baustandDuplizieren: baustandDuplizieren,
-  ablaufHinzufuegen: ablaufHinzufuegen,
-  ablaufEntfernen: ablaufEntfernen,
-  ablaufVerschieben: ablaufVerschieben,
-  ablaufZeitachse: ablaufZeitachse,
-  silbenAusText: silbenAusText,
-  baustandTextHinzufuegen: baustandTextHinzufuegen,
-  baustandTextAktualisieren: baustandTextAktualisieren,
-  baustandTextAlsString: baustandTextAlsString,
-  baustandTextEntfernen: baustandTextEntfernen,
-  silbePositionSetzen: silbePositionSetzen,
-  autosave: autosave,
-  autosaveLaden: autosaveLaden,
-  liedZuJSON: liedZuJSON,
-  liedAusJSON: liedAusJSON,
-  liedDownload: liedDownload
-};
+  function stimmeEntfernen(lied, stimmeId) {
+    lied.stimmen = lied.stimmen.filter(function (s) { return s.id !== stimmeId; });
+    syncZellen(lied);
+  }
+
+  function instrumentSetzen(lied, stimme, instrumentId) {
+    const alt = PG.instrumentById(stimme.instrument);
+    const neu = PG.instrumentById(instrumentId);
+    if (stimme.name === alt.name) stimme.name = neu.name;
+    stimme.instrument = neu.id;
+    stimme.klangart = neu.klangart;
+    syncZellen(lied);
+  }
+
+  function bausteinVon(lied, id) {
+    return alleBausteine(lied).find(function (b) { return b.id === id; });
+  }
+
+  function bausteinEntfernen(lied, id) {
+    lied.bausteine = lied.bausteine.filter(function (b) { return b.id !== id; });
+    lied.ablauf = lied.ablauf.filter(function (a) { return a.bausteinId !== id; });
+  }
+
+  function bausteinDuplizieren(lied, id) {
+    const index = lied.bausteine.findIndex(function (b) { return b.id === id; });
+    const kopie = JSON.parse(JSON.stringify(lied.bausteine[index]));
+    kopie.id = neueId("baustein");
+    kopie.name = kopie.name + " (Kopie)";
+    lied.bausteine.splice(index + 1, 0, kopie);
+    return kopie;
+  }
+
+  function ablaufHinzufuegen(lied, bausteinId) {
+    const b = bausteinVon(lied, bausteinId);
+    // Beim erneuten Einfügen rückt automatisch die nächste Textstrophe nach.
+    const schonDa = lied.ablauf.filter(function (a) { return a.bausteinId === bausteinId; }).length;
+    const textIndex = b.texte.length ? Math.min(schonDa, b.texte.length - 1) : null;
+    lied.ablauf.push({ id: neueId("ablauf"), bausteinId: bausteinId, textIndex: textIndex });
+  }
+
+  function ablaufEntfernen(lied, id) {
+    lied.ablauf = lied.ablauf.filter(function (a) { return a.id !== id; });
+  }
+
+  function ablaufVerschieben(lied, id, richtung) {
+    const von = lied.ablauf.findIndex(function (a) { return a.id === id; });
+    const nach = von + richtung;
+    if (nach < 0 || nach >= lied.ablauf.length) return;
+    lied.ablauf.splice(nach, 0, lied.ablauf.splice(von, 1)[0]);
+  }
+
+  function zeitachse(lied) {
+    const achse = lied.auftaktBaustein
+      ? [{ baustein: lied.auftaktBaustein, textIndex: 0, istAuftakt: true }] : [];
+    lied.ablauf.forEach(function (a) {
+      achse.push({ baustein: bausteinVon(lied, a.bausteinId), textIndex: a.textIndex, istAuftakt: false });
+    });
+    return achse;
+  }
+
+  function abschnittName(baustein, textIndex) {
+    const text = baustein.texte[textIndex];
+    return baustein.typ === "Strophe" && text ? text.label : baustein.name;
+  }
+
+  // --- Begleitmuster ---------------------------------------------------------
+
+  // schlaege: Schläge im Takt (ab 0), die gefüllt werden; wert: Ton oder true
+  function musterSetzen(lied, baustein, stimmeId, schlaege, wert) {
+    const vpt = viertelProTakt(lied.taktart);
+    baustein.zellen[stimmeId].forEach(function (z, i) {
+      z.anschlag = schlaege.includes(i % vpt) ? wert : null;
+      z.stopp = false;
+    });
+    syncZellen(lied);
+  }
+
+  function ersterTaktAufAlle(lied, baustein, stimmeId) {
+    const vpt = viertelProTakt(lied.taktart);
+    const zellen = baustein.zellen[stimmeId];
+    zellen.forEach(function (z, i) { zellen[i] = Object.assign({}, zellen[i % vpt]); });
+  }
+
+  // --- Speichern / Laden -------------------------------------------------------
+
+  // Bringt fremde oder ältere Dateien auf den aktuellen Stand.
+  function normalisieren(roh) {
+    if (!roh || !Array.isArray(roh.stimmen) || !Array.isArray(roh.bausteine) || !Array.isArray(roh.ablauf)) {
+      throw new Error("Die Datei enthält keine gültige Partitur.");
+    }
+    const lied = neuesLied();
+    lied.titel = String(roh.titel || "");
+    if (PG.VIERTEL_PRO_TAKT[roh.taktart]) lied.taktart = roh.taktart;
+    lied.tonnameAnzeigen = roh.tonnameAnzeigen !== false;
+    lied.abschnittNeueZeile = roh.abschnittNeueZeile !== false;
+    if (roh.ansicht === "kompakt") lied.ansicht = "kompakt";
+    lied.takteProZeile = begrenze(parseInt(roh.takteProZeile, 10) || 4, 1, 8);
+
+    const stimmen = roh.stimmen.slice(0, PG.MAX_STIMMEN).filter(function (s) { return PG.instrumentById(s.instrument); });
+    if (stimmen.length) {
+      lied.stimmen = stimmen.map(function (s) {
+        const instr = PG.instrumentById(s.instrument);
+        return {
+          id: String(s.id), instrument: instr.id, name: String(s.name || instr.name),
+          klangart: !istBoomwhacker(s) && PG.KLANGZEICHEN[s.klangart] ? s.klangart : instr.klangart
+        };
+      });
+    }
+
+    function texteVon(b) {
+      return (b.texte || []).map(function (t) {
+        return {
+          label: String(t.label || ""),
+          silben: (t.silben || []).map(function (s) {
+            const silbe = { text: String(s.text), position: Number(s.position) || 0 };
+            if (s.neueZeile) silbe.neueZeile = true;
+            return silbe;
+          })
+        };
+      });
+    }
+
+    lied.bausteine = roh.bausteine.map(function (b) {
+      const takte = begrenze(parseInt(b.laengeTakte, 10) || 1, 1, PG.MAX_TAKTE);
+      const typ = PG.TYPEN.includes(b.typ) ? b.typ : "Strophe";
+      return {
+        id: String(b.id), typ: typ, name: String(b.name || typ), laengeTakte: takte,
+        laengeViertel: takte * viertelProTakt(lied.taktart), texte: texteVon(b), zellen: b.zellen || {}
+      };
+    });
+    if (roh.auftaktBaustein) {
+      auftaktSetzen(lied, parseInt(roh.auftaktBaustein.laengeViertel, 10));
+      if (lied.auftaktBaustein) {
+        const texte = texteVon(roh.auftaktBaustein);
+        if (texte.length) lied.auftaktBaustein.texte = texte;
+        lied.auftaktBaustein.zellen = roh.auftaktBaustein.zellen || {};
+      }
+    }
+    roh.ablauf.forEach(function (a) {
+      const b = lied.bausteine.find(function (x) { return x.id === String(a.bausteinId); });
+      if (!b) return;
+      lied.ablauf.push({ id: neueId("ablauf"), bausteinId: b.id, textIndex: b.texte[a.textIndex] ? a.textIndex : null });
+    });
+    const a = roh.animation;
+    if (a) {
+      const ziel = lied.animation;
+      if (["metronom", "datei", "youtube"].includes(a.quelle)) ziel.quelle = a.quelle;
+      if (/^[\w-]{11}$/.test(a.youtube)) ziel.youtube = a.youtube;
+      ziel.dateiname = String(a.dateiname || "");
+      ziel.bpm = begrenze(Number(a.bpm) || 100, 30, 300);
+      ziel.start = Number(a.start) || 0;
+      if (Array.isArray(a.anker) && a.anker.length > 1 && a.anker.every(Number.isFinite)) ziel.anker = a.anker;
+    }
+    syncZellen(lied);
+    return lied;
+  }
+
+  const SPEICHER = "partitur-generator:lied";
+
+  function autosave(json) {
+    try { localStorage.setItem(SPEICHER, json); } catch (e) { /* privater Modus: ohne Autosave weiter */ }
+  }
+
+  function autosaveLaden() {
+    try { return normalisieren(JSON.parse(localStorage.getItem(SPEICHER))); } catch (e) { return null; }
+  }
+
+  function liedAusJSON(text) {
+    const daten = JSON.parse(text);
+    return normalisieren(daten.lied || daten);
+  }
+
+  function liedDownload(lied) {
+    const inhalt = JSON.stringify({ app: "Partitur-Generator", version: 2, lied: lied }, null, 2);
+    const url = URL.createObjectURL(new Blob([inhalt], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = (lied.titel.replace(/[\\/:*?"<>|]+/g, "").trim() || "Partitur") + ".partitur.json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  PG.Model = {
+    neueId, viertelProTakt, istBoomwhacker, klingtNach, bloecke, syncZellen,
+    silbenAusText, silbenAusZeilen, textAlsString, textSetzen, textNeuVerteilen, textHinzufuegen, textEntfernen,
+    silbePositionSetzen, neuesLied, neueStimme, bausteinHinzufuegen, bausteinLaengeSetzen, taktartSetzen,
+    auftaktSetzen, stimmeHinzufuegen, stimmeEntfernen, instrumentSetzen, bausteinVon, bausteinEntfernen,
+    bausteinDuplizieren, ablaufHinzufuegen, ablaufEntfernen, ablaufVerschieben, zeitachse, abschnittName,
+    musterSetzen, ersterTaktAufAlle, normalisieren, autosave, autosaveLaden, liedAusJSON, liedDownload
+  };
+})();
