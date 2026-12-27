@@ -210,8 +210,12 @@
     <input type="file" id="musik-datei" accept="audio/*,video/mp4" aria-label="Musikdatei wählen">
     <div id="musik-mithoeren" hidden>
       <ol class="musik-schritte">
-        <li>Öffne das Lied in einem anderen Tab. Lass Werbung durchlaufen und halte es ganz am Anfang an.</li>
-        <li>Klick hier auf „Tab auswählen“ und wähle diesen Tab. „Tab-Audio“ muss dabei eingeschaltet sein.</li>
+        <li>Füge den YouTube-Link ein und öffne das Video. Es ist dann später beim Mitspielen schon da.
+          <div class="feldreihe"><label class="feld">Link <input type="url" id="musik-link" placeholder="https://www.youtube.com/watch?v=…"></label>
+          <button type="button" id="musik-link-auf" class="knopf knopf-klein">Video öffnen</button></div>
+          Andere Seiten öffnest du ohne Link selbst in einem neuen Tab.</li>
+        <li>Lass Werbung durchlaufen und halte das Lied ganz am Anfang an.</li>
+        <li>Komm hierher zurück, klick auf „Tab auswählen“ und wähle den Tab mit dem Lied. „Tab-Audio“ muss dabei eingeschaltet sein.</li>
         <li>Spiel das Lied einmal ganz ab und komm dann hierher zurück.</li>
       </ol>
       <button type="button" id="musik-tab" class="knopf knopf-haupt">Tab auswählen</button>

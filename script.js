@@ -698,10 +698,11 @@
     if (dialog.returnValue !== "ok") return;
     const neu = importErgebnis().lied;
     if (importMusik && importMusik.zeiten.length > 1) {
-      Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name } : { quelle: "youtube", mitgehoert: true },
+      Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name } : { quelle: "youtube", mitgehoert: true, youtube: importMusik.youtube || "" },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
       if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
+      if (importMusik.youtube) PG.Animation.videoMerken(importMusik.youtube);
     }
     ersetzen(neu, "Partitur erstellt.", true);
     $("import-text").value = "";

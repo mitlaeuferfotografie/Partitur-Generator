@@ -34,7 +34,7 @@ mit Stimmen, Abschnitten und Einstellungen.
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
   Edge am Computer (sonst ist der Menüpunkt grau und nennt den Grund). Der Ton bleibt im Arbeitsspeicher und
   wird beim Schließen des Fensters verworfen. Das Tempo gilt danach auch für das Video
-  in der Animation, dort muss nur noch der Link eingefügt werden. Sekunde 0 ist der
+  in der Animation. Wer den YouTube-Link beim Mithören einfügt, findet das Video dort schon vor. Sekunde 0 ist der
   erste hörbare Ton: Beginnt ein Video still, stellt „Im Takt tippen“ (4 Takte) den
   Start ein. Hängt das Video länger als 5 Sekunden, endet das Mithören
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
@@ -65,7 +65,9 @@ mit Stimmen, Abschnitten und Einstellungen.
 - Speichern/Öffnen als `.partitur.json`, Autosave im Browser
 
 Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Musikdateien bleiben auf
-dem Gerät. YouTube wird erst geladen, wenn man dort auf „Laden“ klickt.
+dem Gerät. YouTube wird erst geladen, wenn man den Link in derselben Sitzung
+selbst eingegeben hat (beim Mithören oder in der Animation). Bei gespeicherten Partituren
+genügt ein Klick auf „Laden“.
 
 ## Lokal starten
 

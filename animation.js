@@ -631,6 +631,32 @@ window.PG = window.PG || {};
     });
   }
 
+  // In dieser Sitzung selbst eingegebenes Video: Es wird beim Mitspielen gleich geladen.
+  // Aus gespeicherten Partituren geht erst nach „Laden“ etwas an YouTube.
+  let videoFrei = "", ladeUhr = 0;
+  let neuGehoert = false; // direkt nach dem Mithören einmal zeigen, wie sich der Start einstellen lässt
+
+  function videoLaden(id) {
+    const bekannt = anim.youtube === id || (anim.mitgehoert && !anim.youtube);
+    if (!bekannt) tempoVergessen();
+    anim.youtube = videoFrei = id;
+    merken();
+    status("Video wird geladen …");
+    clearTimeout(ladeUhr);
+    ladeUhr = setTimeout(function () { // z. B. wenn das Schulnetz YouTube sperrt
+      if (!dialog.open || quelle || anim.quelle !== "youtube") return;
+      status("YouTube antwortet nicht. Prüfe das Internet und klick noch einmal auf „Laden“.");
+      einstellungen(true);
+    }, 12000);
+    return quelleSetzen(youtubeQuelle(id)).then(function () {
+      if (!quelle) return;
+      clearTimeout(ladeUhr);
+      status(!bekannt ? "Video geladen. Jetzt „Im Takt tippen“."
+        : anim.mitgehoert ? "Video geladen, das Tempo ist bekannt. Drück Start. Passen die Töne nicht zum Lied, klick auf „Im Takt tippen“: 4 Takte reichen."
+        : "Video geladen, Tempo und Start sind noch bekannt.");
+    });
+  }
+
   function quelleWaehlen(art) {
     anim.quelle = art;
     merken();
@@ -640,8 +666,9 @@ window.PG = window.PG || {};
     }
     if (art === "datei" && musikdatei && musikdatei.name === anim.dateiname) return dateiLaden(musikdatei);
     status(art === "datei" ? "Wähle eine Musikdatei von deinem Computer. Sie wird nicht hochgeladen."
-      : anim.mitgehoert && !anim.youtube ? "Füge den Link zu dem Video ein, das du mitgehört hast. Das Tempo ist schon bekannt." : "Füge einen YouTube-Link ein.");
-    if (art === "youtube" && anim.youtube) $("anim-youtube").value = "https://youtu.be/" + anim.youtube;
+      : anim.mitgehoert && !anim.youtube ? "Füge den Link zu dem Video ein, das du mitgehört hast. Das Tempo ist schon bekannt." : anim.youtube ? "Das Video ist eingetragen. Klick auf „Laden“." : "Füge einen YouTube-Link ein.");
+    if (art === "youtube") $("anim-youtube").value = anim.youtube ? "https://youtu.be/" + anim.youtube : "";
+    if (art === "youtube" && anim.youtube && anim.youtube === videoFrei) return videoLaden(anim.youtube);
     return quelleSetzen(null);
   }
 
@@ -871,7 +898,10 @@ window.PG = window.PG || {};
     const wahl = $("anim-stimme");
     wahl.replaceChildren(new Option("Alle Stimmen", ""));
     lied.stimmen.forEach(function (s) { wahl.add(new Option("Nur " + s.name, s.id)); });
-    einstellungen(false);
+    const zeigen = neuGehoert && anim.mitgehoert && anim.youtube === videoFrei;
+    neuGehoert = false;
+    if (zeigen) $("anim-musikteil").open = true;
+    einstellungen(zeigen);
     dialog.showModal();
     stueckBauen();
     quelleWaehlen(anim.quelle).then(function () {
@@ -921,14 +951,7 @@ window.PG = window.PG || {};
   $("anim-youtube-laden").addEventListener("click", function () {
     const id = youtubeId($("anim-youtube").value);
     if (!id) { status("Das ist kein YouTube-Link."); return; }
-    const gehoert = anim.mitgehoert && !anim.youtube, bekannt = gehoert || anim.youtube === id;
-    if (!bekannt) tempoVergessen();
-    anim.youtube = id;
-    merken();
-    status("Video wird geladen …");
-    quelleSetzen(youtubeQuelle(id)).then(function () {
-      if (quelle) status(gehoert ? "Video geladen, das Tempo ist bekannt. Drück Start. Passen die Töne nicht zum Lied, tippe kurz „Im Takt“: 4 Takte reichen." : bekannt ? "Video geladen, Tempo und Start sind noch bekannt." : "Video geladen. Jetzt „Im Takt tippen“.");
-    });
+    videoLaden(id);
   });
   $("anim-bpm").addEventListener("change", function () {
     anim.bpm = Math.min(300, Math.max(30, parseFloat(this.value.replace(",", ".")) || 100));
@@ -978,5 +1001,6 @@ window.PG = window.PG || {};
     klangwerk: klangwerk,
     klickIn: function (sekunden) { klick(klang.ctx.currentTime + Math.max(0, sekunden), true); },
     musikMerken: function (datei) { musikdatei = datei; },
+    videoMerken: function (id) { videoFrei = id; neuGehoert = true; },
     zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, verschiebungAusTippen: verschiebungAusTippen, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
 })();

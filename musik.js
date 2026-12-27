@@ -141,6 +141,14 @@ window.PG = window.PG || {};
     if (m.still > STILLE * m.rate || sekunden >= HOECHSTENS) mithoerenBeenden();
   }
 
+  // Aus dem mitgehörten Tab lässt sich die Adresse nicht auslesen, deshalb wird sie vorher eingefügt.
+  function videoOeffnen() {
+    const id = PG.Animation.youtubeId($("musik-link").value);
+    if (!id) { status("Das ist kein YouTube-Link."); $("musik-link").focus(); return; }
+    status("");
+    window.open("https://www.youtube.com/watch?v=" + id, "_blank", "noopener");
+  }
+
   function mithoerenAus() {
     if (mithoeren) {
       clearInterval(mithoeren.wache);
@@ -518,7 +526,7 @@ window.PG = window.PG || {};
     $("musik-titel").textContent = mit ? "Mithören" : "Aus Musikdatei";
     $("musik-datei").hidden = mit;
     $("musik-mithoeren").hidden = !mit;
-    $("musik-datei").value = "";
+    $("musik-datei").value = $("musik-link").value = "";
     $("musik-ergebnis").hidden = true;
     $("musik-balken").hidden = true;
     $("musik-ok").disabled = true;
@@ -537,6 +545,10 @@ window.PG = window.PG || {};
     $("start-mithoeren").querySelector("span").textContent = "Geht nur in Chrome oder Edge am Computer. Dieser Browser gibt den Ton anderer Tabs nicht weiter.";
   }
   $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(); });
+  $("musik-link-auf").addEventListener("click", videoOeffnen);
+  $("musik-link").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); videoOeffnen(); }
+  });
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !mithoeren) document.title = SEITENTITEL; });
   $("musik-datei").addEventListener("change", function () { if (this.files[0]) laden(this.files[0]); });
   $("musik-spielen").addEventListener("click", function () { spielen(audio.paused); });
@@ -571,7 +583,7 @@ window.PG = window.PG || {};
       const gesetzt = woerterMitSchlag();
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: !datei ? "" : datei.name.replace(/\.[^.]+$/, "").replace(/^\d+[\s._-]+/, ""),
-        datei: datei, zeiten: zeiten,
+        datei: datei, zeiten: zeiten, youtube: datei ? null : PG.Animation.youtubeId($("musik-link").value),
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });
     }
