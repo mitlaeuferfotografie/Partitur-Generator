@@ -32,7 +32,8 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   (Grundton oder ganzer Dreiklang, auf Wunsch transponiert)
 - **Aus Musikdatei:** Tempo, Taktanfänge, Akkorde und wiederkehrende Teile werden
   aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
-  Auf dem eigenen Computer hört die App auch den Liedtext heraus (siehe unten).
+  Auch Liedtext und gesungene Melodie hört die App heraus, im Browser oder schneller mit dem
+  lokalen Server (siehe unten).
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
@@ -93,8 +94,9 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   zum Original mit, mit Regler für die Lautstärke
 - Speichern/Öffnen als `.partitur.json`, Autosave im Browser
 
-Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Musikdateien bleiben auf
-dem Gerät. YouTube wird erst geladen, wenn man den Link in derselben Sitzung
+Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Einzige Bibliotheken sind
+Transformers.js und ONNX Runtime Web in `lib/`, geladen nur für die Text- und Melodieerkennung.
+Musikdateien bleiben auf dem Gerät. YouTube wird erst geladen, wenn man den Link in derselben Sitzung
 selbst eingegeben hat (beim Mithören oder in der Animation). Bei gespeicherten Partituren
 genügt ein Klick auf „Laden“.
 
@@ -104,9 +106,28 @@ Doppelklick auf `Partitur-Generator starten.cmd`, oder `node serve.js` und dann
 `http://localhost:5179` öffnen. Bis auf YouTube, Texterkennung und Gesangstrennung funktioniert
 auch ein Doppelklick auf `index.html`.
 
-### Texterkennung einrichten
+### Text und Melodie im Browser erkennen
 
-Nur mit dem lokalen Server, nicht auf GitHub Pages. Nötig sind Node.js, ein
+Ohne Einrichtung, auch auf GitHub Pages. Die Lehrkraft setzt das Häkchen, der Browser lädt das
+Modell einmal von Hugging Face (dabei erfährt Hugging Face die IP-Adresse) und behält es im
+Browserspeicher (`partitur-modelle`). Beim nächsten Mal ist das Häkchen schon gesetzt.
+
+| | Modell | Laden | Dauer (Core i5-1345U) | Voraussetzung |
+|---|---|---|---|---|
+| Liedtext | `whisper-small_timestamped` | 240 MB, ohne Grafikchip 280 MB | knapp halbe Liedlänge | aktueller Browser |
+| Melodie | `UVR-MDX-NET-Inst_HQ_3` | 90 MB | knapp eine Liedlänge | WebGPU mit `shader-f16` (Chrome, Edge) |
+
+Der Text ist so genau wie mit dem lokalen Server (73 statt 72 % und 81 statt 81 % der Wörter),
+die getrennte Stimme ist gleich (Korrelation 1,0000). Die Trennung allein auf dem Prozessor
+dauert dreieinhalb Liedlängen und wird darum nicht angeboten. Auf dem iPad ist nichts davon
+erprobt. Die Modellfassungen sind in `erkenner.js` festgeschrieben.
+
+Verglichen wurde auch das größere Modell `large-v3-turbo` (574 MB, lokal): beim einen Lied 81 statt
+72 %, beim anderen fehlte eine halbe Strophe (70 statt 81 %), bei fast dreifacher Dauer. Es blieb darum bei „small“.
+
+### Texterkennung mit dem lokalen Server einrichten
+
+Schneller als im Browser. Der Server hat Vorrang, wenn er läuft. Nötig sind Node.js, ein
 ffmpeg mit Whisper-Filter (`ffmpeg -filters` zeigt `whisper`) und das Modell
 `ggml-small-q5_1.bin` (190 MB, MIT-Lizenz) von
 <https://huggingface.co/ggerganov/whisper.cpp> im Ordner `modelle/`. Der Ordner
@@ -117,9 +138,9 @@ sitzen (an zwei Liedern gemessen) zu rund 90 % höchstens einen Schlag daneben. 
 Drittel der Liedlänge. Text aus der abgetrennten Gesangsstimme war im Vergleich an zwei Liedern nicht besser
 (73 statt 72 % der Wörter); sie dient darum nur als zweiter Versuch.
 
-### Melodieerkennung einrichten
+### Melodieerkennung mit dem lokalen Server einrichten
 
-Auch nur mit dem lokalen Server. Nötig sind Python mit `numpy` und `onnxruntime` und das
+Nötig sind Python mit `numpy` und `onnxruntime` und das
 Modell `UVR-MDX-NET-Inst_HQ_3.onnx` (67 MB, aus Ultimate Vocal Remover) von
 <https://github.com/TRvlvr/model_repo/releases> in `modelle/` oder im Ordner `uvr_models`
 des Benutzers. Die Aufnahme bleibt auf dem Computer, und die abgetrennte Stimme wird nicht
@@ -148,6 +169,9 @@ notenzeile.js              Notenbild (SVG): Melodie-Zeile und Druck in echten No
 klang.js                   Instrumentenklänge
 spieler.js                 Abspielleiste, Original mitlaufen lassen
 animation.js               Mitspiel-Animation, Synchronisation, Videoexport
+erkenner.js                Text- und Gesangserkennung im Browser: Modelle, Prüfung, Fortschritt
+erkenner-arbeiter.js       Die Rechnung dazu im Hintergrund (Web Worker)
+lib/                       Transformers.js 4.3.2 (Apache 2.0), ONNX Runtime Web 1.31.0-dev (MIT)
 serve.js                   Lokaler Server mit Texterkennung und Gesangstrennung
 trennen.py                 Trennt den Gesang vom Lied (aufgerufen von serve.js)
 data/instrumente.js        Instrumentenkatalog

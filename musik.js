@@ -251,7 +251,10 @@ window.PG = window.PG || {};
 
   // --- Melodie aus der Gesangsstimme ------------------------------------------------
 
-  let kannTrennen = false; // der lokale Server kann den Gesang vom Lied trennen
+  // Wer rechnet: "server" (lokales Programm), "browser" (erkenner.js) oder null
+  let textWeg = null, trennWeg = null;
+  let fehlt = { text: false, gesang: false }; // Modell für den Browser noch nicht geladen
+  let kannTrennen = false; // der Gesang lässt sich vom Lied trennen
   let stereoHolen = null; // liefert die Aufnahme als [links, rechts] mit 44100 Hz
   let gesang = null; // Verlauf der gesungenen Tonhöhe (melodie.js)
   let stimme = null; // die vom Lied getrennte Stimme in 22050 Hz
@@ -259,27 +262,50 @@ window.PG = window.PG || {};
   function melodieGewollt() { return !!$("musik-gesang").files[0] || kannTrennen && $("musik-melodie").checked; }
   function textGewollt() { return !$("musik-text-feld").hidden && $("musik-text").checked; }
 
-  // Beides läuft nur auf dem eigenen Computer. Dort ist es gleich eingeschaltet, sonst steht da, warum es fehlt.
-  async function serverSuchen() {
-    await Promise.all([textServerSuchen(), trennerSuchen()]);
-    $("musik-text").checked = !$("musik-text-feld").hidden;
-    $("musik-melodie").checked = kannTrennen;
+  // Der lokale Server ist schneller und hat Vorrang, sonst rechnet der Browser. Was bereitsteht, ist gleich
+  // eingeschaltet. Fehlt dem Browser das Modell noch, entscheidet die Lehrkraft über das Laden.
+  let warum = "";
+  async function wegeSuchen() {
+    const server = await Promise.all([serverKann("/api/text"), serverKann("/api/gesang")]);
+    const gruende = await PG.Erkenner.pruefen();
+    textWeg = server[0] ? "server" : gruende.text ? null : "browser";
+    trennWeg = server[1] ? "server" : gruende.gesang ? null : "browser";
+    warum = textWeg && trennWeg ? "" : textWeg ? "Die Melodie lässt sich hier nicht heraushören. " + gruende.gesang
+      : "Liedtext und Melodie lassen sich hier nicht heraushören. " + gruende.text;
+    kannTrennen = !!trennWeg;
+    fehlt = {
+      text: textWeg === "browser" && !(await PG.Erkenner.vorhanden("text")),
+      gesang: trennWeg === "browser" && !(await PG.Erkenner.vorhanden("gesang"))
+    };
+    $("musik-text-feld").hidden = !textWeg;
+    $("musik-melodie-feld").hidden = !trennWeg;
+    $("musik-text").checked = !!textWeg && !fehlt.text;
+    $("musik-melodie").checked = !!trennWeg && !fehlt.gesang;
+    [["text", "text"], ["melodie", "gesang"]].forEach(function (p) {
+      $("musik-" + p[0] + "-laden").textContent = fehlt[p[1]] ? "(einmalig " + PG.Erkenner.megabyte(p[1]) + " MB laden)" : "";
+    });
     dauerZeigen();
   }
-  function dauerZeigen() {
-    const kannText = !$("musik-text-feld").hidden;
-    if (!kannText && !kannTrennen) {
-      $("musik-dauer").textContent = "Liedtext und Melodie erkennt die App nur auf deinem eigenen Computer: Öffne sie dort mit „Partitur-Generator starten“ statt über die Internetseite.";
-      return;
-    }
-    const anteil = (textGewollt() ? 0.4 : 0) + (kannTrennen && $("musik-melodie").checked ? 0.9 : 0);
-    const dauer = klangbild ? Math.max(1, Math.round(klangbild.dauer * anteil / 60)) : 0;
-    $("musik-dauer").textContent = !anteil ? "" : "Das dauert nach „Weiter“ ungefähr " + dauer + (dauer === 1 ? " Minute." : " Minuten.") + " Du kannst es dann auch überspringen.";
+  async function serverKann(pfad) {
+    try { return location.protocol !== "file:" && (await (await fetch(pfad)).json()).bereit === true; } catch (e) { return false; }
   }
 
-  async function trennerSuchen() {
-    try { kannTrennen = location.protocol !== "file:" && (await (await fetch("/api/gesang")).json()).bereit === true; } catch (e) { kannTrennen = false; }
-    $("musik-melodie-feld").hidden = !kannTrennen;
+  function dauerZeigen() {
+    if (!textWeg && !trennWeg) {
+      $("musik-dauer").textContent = warum;
+      return;
+    }
+    const melodie = !!trennWeg && $("musik-melodie").checked;
+    const anteil = (textGewollt() ? textWeg === "server" ? 0.4 : 0.55 : 0) + (melodie ? trennWeg === "server" ? 0.9 : 1.2 : 0);
+    const dauer = klangbild ? Math.max(1, Math.round(klangbild.dauer * anteil / 60)) : 0;
+    const satz = !anteil ? "" : "Das dauert nach „Weiter“ ungefähr " + dauer + (dauer === 1 ? " Minute." : " Minuten.") + " Du kannst es dann auch überspringen.";
+    const laden = fehlt.text || fehlt.gesang ? " Beim ersten Mal lädt der Browser dafür ein Sprach- oder Musikmodell von Hugging Face (USA) und behält es auf diesem Gerät. Deine Musik wird nicht hochgeladen." : "";
+    $("musik-dauer").textContent = (satz + laden + (warum && " " + warum)).trim();
+  }
+
+  function ladeStand(was, anteil, art, neu) {
+    $("musik-balken").value = anteil;
+    status(art === "laden" && neu ? "Ich lade das Modell, nur beim ersten Mal … " + Math.round(anteil * 100) + " %" : was);
   }
 
   async function dateiStereo(quelle) {
@@ -289,6 +315,13 @@ window.PG = window.PG || {};
 
   async function gesangTrennen() {
     const nummer = lauf, kanaele = await (datei ? dateiStereo(datei) : stereoHolen());
+    if (trennWeg === "browser") {
+      return PG.Erkenner.gesang(kanaele, abbruch.signal, function (anteil, art) {
+        if (nummer !== lauf) return;
+        if (art === "rechnen") fehlt.gesang = false;
+        ladeStand("Ich trenne die Stimme vom Lied … " + Math.round(anteil * 100) + " %", anteil, art, fehlt.gesang);
+      });
+    }
     const roh = new Int16Array(kanaele[0].length * 2), laenge = kanaele[0].length >> 1;
     for (let i = 0; i < kanaele[0].length; i++) for (let k = 0; k < 2; k++) roh[2 * i + k] = Math.max(-1, Math.min(1, kanaele[k][i])) * 32767;
     const melden = function (anteil) {
@@ -341,15 +374,9 @@ window.PG = window.PG || {};
     $("musik-balken").value = 0;
   }
 
-  // --- Liedtext heraushören (nur mit dem lokalen Server) ---------------------------
+  // --- Liedtext heraushören ----------------------------------------------------------
 
   const LAENGE = 29, SCHRITT = 25; // Sekunden: Stücke überlappen sich, damit kein Wort zerschnitten wird
-
-  async function textServerSuchen() {
-    let bereit = false;
-    try { bereit = location.protocol !== "file:" && (await (await fetch("/api/text")).json()).bereit; } catch (e) { /* kein lokaler Server */ }
-    $("musik-text-feld").hidden = !bereit;
-  }
 
   function alsRohton(ton, beginn) {
     const n = Math.min(LAENGE * 16000, Math.floor((ton.length / A.RATE - beginn) * 16000));
@@ -389,14 +416,17 @@ window.PG = window.PG || {};
     for (let t = anfang; t < ende - 1; t += SCHRITT) stuecke.push(t);
     const funde = [];
     let naechstes = 0, fertig = 0;
-    const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten. Das dauert etwa so lange wie das Lied."); };
+    const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten"); };
+    const ohr = textWeg === "browser" ? await PG.Erkenner.text(abbruch.signal, function (anteil, art) {
+      if (nummer !== lauf) return;
+      if (art === "rechnen") fehlt.text = false;
+      ladeStand("Ich starte die Texterkennung …", anteil, art, fehlt.text);
+    }) : { hoeren: serverHoeren, schliessen: function () {} };
     melden();
     async function arbeiter() {
       while (naechstes < stuecke.length && nummer === lauf) {
         const i = naechstes++, beginn = stuecke[i];
-        const antwort = await fetch("/api/text", { method: "POST", body: alsRohton(ton, beginn), signal: abbruch.signal });
-        const daten = await antwort.json();
-        if (!antwort.ok) throw new Error(daten.fehler);
+        const daten = await ohr.hoeren(alsRohton(ton, beginn));
         // In der Überlappung gilt bis zur Mitte das frühere, danach das spätere Stück.
         const ab = i ? beginn + (LAENGE - SCHRITT) / 2 : -1;
         const bisZeit = i + 1 < stuecke.length ? stuecke[i + 1] + (LAENGE - SCHRITT) / 2 : Infinity;
@@ -406,8 +436,14 @@ window.PG = window.PG || {};
         if (nummer === lauf) { $("musik-balken").value = fertig / stuecke.length; melden(); }
       }
     }
-    await Promise.all([arbeiter(), arbeiter(), arbeiter()]);
+    try { await Promise.all(textWeg === "browser" ? [arbeiter()] : [arbeiter(), arbeiter(), arbeiter()]); } finally { ohr.schliessen(); }
     return saeubern(funde.flat());
+  }
+  async function serverHoeren(roh) {
+    const antwort = await fetch("/api/text", { method: "POST", body: roh, signal: abbruch.signal });
+    const daten = await antwort.json();
+    if (!antwort.ok) throw new Error(daten.fehler);
+    return daten;
   }
   let abbruch = null;
 
@@ -658,7 +694,7 @@ window.PG = window.PG || {};
     status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
     if (mit) $("musik-link").focus();
-    serverSuchen();
+    wegeSuchen();
   }
 
   ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", function () { oeffnen(false); }); });

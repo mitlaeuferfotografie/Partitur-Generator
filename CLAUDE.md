@@ -37,3 +37,7 @@
 - Melodie-Zeile (Wunsch vom 27.12.2026): Notenzeile über der Partitur nur für die Lehrkraft,
   für die Kinder ist sie irrelevant. Nie auf der Tafel, im Kästchen-Druck nur mit Häkchen. Das
   Trennmodell gehört nicht ins Repo.
+- Text- und Melodieerkennung laufen auch im Browser (Wunsch vom 27.12.2026): Modelle nur nach
+  Häkchen laden, Größe nennen, einmal laden und behalten. Kein Server, keine Musik hochladen.
+  In `lib/transformers.web.min.js` sind nur die beiden ONNX-Importe auf `./ort.webgpu.min.mjs`
+  umgeschrieben. `trennen.py` und `erkenner-arbeiter.js` rechnen dasselbe, Änderungen in beiden machen.
