@@ -127,6 +127,8 @@
 - Akkordsuche (`AKKORDSEITEN` in `script.js`, Wunsch vom 28.12.2026): Nur Links auf die Suchseiten. Ultimate Guitar verbietet in seinen
   Nutzungsbedingungen das Auslesen durch Programme, darum keine Treffer, Sterne oder Akkorde in die App holen. Einbetten sperren fast alle
   Seiten. Das kleine Fenster öffnet ein leerer Rahmen (`suchrahmen`): So ist es wiederverwendbar, und die fremde Seite kann die App nicht umleiten.
+- Vor jedem Commit, der Skripte oder `style.css` ändert, `node fassung.js` laufen lassen (28.12.2026). Es hängt Kennungen an die eingebundenen
+  Dateien. Ohne sie mischte Chrome nach einer Veröffentlichung die neue Seite mit altem Code, der Klick zur Startseite tat dann nichts.
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).

@@ -64,7 +64,7 @@ window.PG = window.PG || {};
   }
 
   function arbeiter(signal, laden) {
-    const w = new Worker("erkenner-arbeiter.js", { type: "module" });
+    const w = new Worker("erkenner-arbeiter.js?v=27b9e770", { type: "module" });
     const offen = {};
     let nummer = 0, anteil = null, abgebrochen = false;
     function alleAblehnen(fehler) { Object.keys(offen).forEach(function (n) { offen[n].nein(fehler); delete offen[n]; }); }

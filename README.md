@@ -112,7 +112,8 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   zum Original mit, mit Regler für die Lautstärke
 - Speichern/Öffnen als `.partitur.json`, Autosave im Browser
 
-Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Einzige Bibliotheken sind
+Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Nur vor dem Veröffentlichen läuft einmal
+`node fassung.js`, damit Browser geänderte Dateien sofort neu laden. Einzige Bibliotheken sind
 Transformers.js und ONNX Runtime Web in `lib/`, geladen nur für die Text- und Melodieerkennung.
 Musikdateien bleiben auf dem Gerät. YouTube wird erst geladen, wenn man den Link in derselben Sitzung
 selbst eingegeben hat (beim Mithören oder in der Animation). Bei gespeicherten Partituren
