@@ -62,13 +62,24 @@ window.PG = window.PG || {};
     return { typ: p[0], muster: new RegExp("^(?:(\\d+)\\.?\\s*)?(?:" + p[1] + ")\\s*(\\d+)?\\s*(?:\\(?\\s*(?:x\\s*\\d+|\\d+\\s*x)\\s*\\)?)?\\s*(:.*)?$", "i") };
   });
 
+  // Angaben über dem Lied, die nicht gesungen werden: „Key: C“, „Capo 2“, Griffbilder wie „Am x02210“
+  const ANGABE = /^(?:(?:tuning|stimmung|key|tonart|tempo|bpm|difficulty|schwierigkeit|author|autor|strumming|schlagmuster|artist|interpret|album|taktart|time signature)\s*[:=]|(?:capo|kapo|kapodaster)\b\s*(?:[:=]|\d|no\b|kein)|[A-H]\S{0,7}\s*[:=]?\s*[x\d]{6}$)/i;
+  const AKKORDLISTE = /^\[?(?:chords(?: used)?|chord diagrams|akkorde|griffe|verwendete akkorde)\]?\s*:?$/i;
+
+  // „x2“, „(2x)“ oder „[x2]“ am Zeilenende: { zeile ohne den Zusatz, mal }
+  function leseMal(zeile) {
+    const m = /(^|[\s|\]])(?:\((?:x ?(\d)|(\d) ?x)\)|\[(?:x ?(\d)|(\d) ?x)\]|(?:x ?(\d)|(\d) ?x))\s*$/i.exec(zeile);
+    const mal = m ? Number(m.slice(2).find(Boolean)) : 1;
+    return mal > 1 ? { zeile: zeile.slice(0, m.index) + m[1], mal: mal } : { zeile: zeile, mal: 1 };
+  }
+
   function leseKopf(zeile) {
     const roh = zeile.trim();
     const geklammert = /^[[(].*[\])]:?$/.test(roh);
     const text = geklammert ? roh.replace(/^[[(]|[\])]:?$/g, "").trim() : roh;
     for (const k of KOPFWORTE) {
       const m = k.muster.exec(text);
-      if (m) return { typ: k.typ, rest: geklammert ? "" : (m[3] || "").slice(1).trim() };
+      if (m) return { typ: k.typ, rest: geklammert ? "" : (m[3] || "").slice(1).trim(), mal: leseMal(text.slice(0, text.length - (m[3] || "").length)).mal };
     }
     const nummer = /^\d+[.)]\s*(.*)$/.exec(roh);
     return nummer ? { typ: "Strophe", rest: nummer[1] } : null;
@@ -112,23 +123,30 @@ window.PG = window.PG || {};
 
     function akkordeAblegen() {
       if (!wartend) return;
-      const zeile = { text: "", akkorde: wartend.akkorde, felder: wartend.felder };
+      const zeile = { text: "", akkorde: wartend.akkorde, felder: wartend.felder }, mal = wartend.mal;
       wartend = null;
-      zeileAblegen(zeile);
+      zeileAblegen(zeile, mal);
     }
     function neuerAbschnitt(typ) {
       akkordeAblegen();
       abschnitt = { typ: typ, zeilen: [] };
       abschnitte.push(abschnitt);
     }
-    function zeileAblegen(zeile) {
+    function zeileAblegen(zeile, mal) {
       if (!abschnitt) neuerAbschnitt(null);
-      abschnitt.zeilen.push(zeile);
+      for (let i = 0; i < mal; i++) abschnitt.zeilen.push(zeile);
     }
-    function lies(zeile) {
+    function lies(ganz) {
+      const wdh = leseMal(ganz), zeile = wdh.zeile;
+      if (!zeile.trim()) { // „x2“ in einer eigenen Zeile wiederholt den Abschnitt
+        akkordeAblegen();
+        if (abschnitt) abschnitt.mal = wdh.mal;
+        return;
+      }
       if (istAkkordzeile(zeile)) {
         akkordeAblegen();
         wartend = leseAkkordzeile(zeile, deutsch);
+        wartend.mal = wdh.mal;
         return;
       }
       const inline = [];
@@ -137,19 +155,27 @@ window.PG = window.PG || {};
         if (akkord) inline.push(akkord);
         return akkord ? "" : ganz;
       }).trim();
-      const quelle = inline.length ? { akkorde: inline, felder: null } : wartend || { akkorde: [], felder: null };
+      const quelle = inline.length ? { akkorde: inline, felder: null, mal: 1 } : wartend || { akkorde: [], felder: null, mal: 1 };
       if (inline.length) akkordeAblegen();
       wartend = null;
-      zeileAblegen({ text: rein, akkorde: quelle.akkorde, felder: quelle.felder });
+      zeileAblegen({ text: rein, akkorde: quelle.akkorde, felder: quelle.felder }, Math.max(wdh.mal, quelle.mal));
     }
 
     hatKoepfe = zeilen.some(function (z) {
       const d = leseDirektive(z);
-      return d ? !!d.kopf : !!leseKopf(z);
+      return d ? !!d.kopf : !!leseKopf(leseMal(z).zeile);
     });
+    let inListe = false; // Akkordübersicht über dem Lied, sie endet mit der Leerzeile nach den Akkorden
 
     zeilen.forEach(function (zeile) {
       if (/^[eBGDAEH]\|[-\d]/.test(zeile.trim())) return; // Gitarrentabulatur
+      if (ANGABE.test(zeile.trim())) return;
+      if (AKKORDLISTE.test(zeile.trim())) { inListe = "leer"; return; }
+      if (inListe) {
+        if (istAkkordzeile(zeile)) { inListe = "voll"; return; }
+        if (!zeile.trim() && inListe === "leer") return;
+        inListe = false;
+      }
       if (!zeile.trim()) {
         akkordeAblegen();
         if (!hatKoepfe) abschnitt = null;
@@ -161,10 +187,11 @@ window.PG = window.PG || {};
         if (direktive.kopf) neuerAbschnitt(direktive.kopf.typ);
         return;
       }
-      const kopf = leseKopf(zeile);
+      const wdh = leseMal(zeile), kopf = leseKopf(wdh.zeile);
       if (kopf) {
         neuerAbschnitt(kopf.typ);
-        if (kopf.rest) lies(kopf.rest);
+        if (kopf.rest) lies(wdh.mal > 1 ? kopf.rest + " x" + wdh.mal : kopf.rest);
+        abschnitt.mal = Math.max(kopf.mal || 1, kopf.rest ? 1 : wdh.mal);
         return;
       }
       lies(zeile);
@@ -175,11 +202,11 @@ window.PG = window.PG || {};
     const erster = abschnitte[0];
     if (erster && !erster.typ && abschnitte.length > 1 && erster.zeilen.length <= (hatKoepfe ? 3 : 1) &&
         erster.zeilen.every(function (z) { return z.text && !z.akkorde.length; })) {
-      titel = titel || erster.zeilen[0].text.replace(/^titel:\s*/i, "");
+      titel = titel || erster.zeilen[0].text.replace(/^titel:\s*/i, "").replace(/\s+(?:chords|tabs?|akkorde)(?:\s+(?:by|von)\s.*)?$/i, "");
       abschnitte.shift();
     }
     typenRaten(abschnitte);
-    return { titel: titel, abschnitte: abschnitte };
+    return { titel: titel, abschnitte: abschnitte.flatMap(function (a) { return new Array(a.mal || 1).fill(a); }) };
   }
 
   function textSchluessel(abschnitt) {
@@ -235,7 +262,7 @@ window.PG = window.PG || {};
 
   const RHYTHMUS = {
     eins: function (schlag) { return schlag === 0; },
-    halbe: function (schlag, vpt) { return schlag === 0 || (vpt === 4 && schlag === 2); },
+    halbe: function (schlag, vpt) { return schlag % (PG.Model.taktMitte(vpt) || vpt) === 0; },
     alle: function () { return true; }
   };
 
@@ -249,7 +276,7 @@ window.PG = window.PG || {};
     const spielt = RHYTHMUS[optionen.rhythmus];
 
     lied.titel = optionen.titel || gelesen.titel;
-    lied.taktart = optionen.taktart;
+    M.taktartSetzen(lied, optionen.taktart); // stellt für 6/8 auch Tempo und Takte pro Zeile um
     if (optionen.stimmen === "dreiklang") {
       lied.stimmen = ["Grundton", "Terz", "Quinte"].map(function (name) {
         const s = M.neueStimme("boomwhacker");

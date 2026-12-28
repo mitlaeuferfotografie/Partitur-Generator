@@ -600,7 +600,7 @@ window.PG = window.PG || {};
     });
     liste.scrollTop = oben;
     $("musik-taktart").value = String(ergebnis.taktart);
-    $("musik-tempo").textContent = Math.round(ergebnis.bpm) + " Schläge pro Minute";
+    $("musik-tempo").textContent = Math.round(ergebnis.bpm) + (ergebnis.taktart === 6 ? " Achtel pro Minute" : " Schläge pro Minute");
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
     status((datei ? name : "Mitgehört (" + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
@@ -866,7 +866,7 @@ window.PG = window.PG || {};
       const gesetzt = textGewollt() ? woerterMitSchlag() : null;
       if (gesetzt) ergebnis.teile = PG.Liedtext.gliedern(ergebnis.teile, gesetzt, ergebnis.taktart, ergebnis.vonHand);
       PG.App.importOeffnen({
-        text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: liedtitel(),
+        text: alsText(gesetzt), taktart: ergebnis.taktart === 6 ? "6/8" : ergebnis.taktart + "/4", titel: liedtitel(),
         gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
         datei: datei, zeiten: zeiten, youtube: datei ? null : PG.Animation.youtubeId($("musik-link").value),
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })

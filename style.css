@@ -81,6 +81,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Seltener Gebrauchtes, zugeklappt */
 .mehr { margin-bottom: 12px; }
 .mehr summary { padding: 8px 0; cursor: pointer; font-weight: 600; font-size: 14px; }
+#akkordsuche .hinweis { display: block; margin-top: 8px; }
 #ganzer-text small { display: block; margin: 6px 0 10px; }
 #btn-silben { margin-bottom: 10px; }
 
@@ -113,6 +114,8 @@ main { flex: 1; min-width: 0; padding: 12px 16px; }
   padding: 8px 0; background: var(--flaeche);
 }
 .toene { display: flex; gap: 4px; }
+.tonart { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--leise); }
+.tonart select { max-width: 200px; min-height: 36px; padding: 5px 8px; border: 1px solid var(--rand); border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--tinte); }
 #btn-spalte { font-size: 15px; font-weight: 600; }
 .tonknopf {
   width: 42px; height: 42px; border: 2px solid transparent; border-radius: 8px;
@@ -180,6 +183,7 @@ button.instrument:hover { background: var(--flaeche); }
 }
 
 .zelle { position: relative; display: flex; align-items: center; justify-content: center; border: solid #d5dbe4; border-width: .08cqw .08cqw 0 0; min-width: 0; }
+.zelle.mitte { border-right: .16cqw solid #8a97a8; }
 .ton {
   position: absolute; inset: .3cqw; display: flex; align-items: center; justify-content: center;
   border-radius: .5cqw; font-size: 2cqw; font-weight: 700;
@@ -237,7 +241,7 @@ button.instrument:hover { background: var(--flaeche); }
   .tonknopf { width: 44px; height: 44px; }
   #ablauf-liste .name { flex: 1 0 76px; }
   #ablauf-liste select { flex: 1 1 112px; padding: 5px 4px; }
-  .feld input, .feld select, .zeile input, .zeile select, .haken { min-height: 44px; }
+  .feld input, .feld select, .zeile input, .zeile select, .tonart select, .haken { min-height: 44px; }
   .schliessen { width: 44px; height: 44px; }
   body .meldung button { min-height: 44px; }
   .haken input { width: 22px; height: 22px; min-height: 0; }

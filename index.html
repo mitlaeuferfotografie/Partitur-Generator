@@ -74,7 +74,7 @@
       <summary>Einstellungen</summary>
       <div class="feldreihe">
         <label class="feld">Taktart
-          <select id="lied-taktart"><option>2/4</option><option>3/4</option><option>4/4</option></select>
+          <select id="lied-taktart"><option>2/4</option><option>3/4</option><option>4/4</option><option>6/8</option></select>
         </label>
         <label class="feld">Auftakt
           <select id="lied-auftakt"></select>
@@ -84,7 +84,6 @@
         </label>
       </div>
       <label class="feld" id="feld-auftakt-text">Text im Auftakt <input type="text" id="lied-auftakt-text" placeholder="z. B. Es"></label>
-      <label class="feld" title="Bestimmt, ob Halbtöne mit ♯ oder ♭ heißen">Tonart <select id="lied-tonart"></select></label>
       <label class="feld">Ansicht
         <select id="lied-ansicht">
           <option value="ausgeschrieben">ausgeschrieben (alles nacheinander)</option>
@@ -105,6 +104,7 @@
       <div id="toene" class="toene" role="group" aria-label="Ton wählen"></div>
       <button type="button" id="btn-halbtoene" class="knopf knopf-klein" aria-expanded="false">weitere Töne</button>
       <button type="button" id="btn-radierer" class="knopf knopf-klein" title="Taste R" aria-pressed="false">Radierer</button>
+      <label class="tonart" title="Aus den Tönen erkannt, hier kannst du sie ändern. Sie bestimmt, ob Halbtöne mit ♯ oder ♭ heißen">Tonart <select id="lied-tonart"></select></label>
     </div>
 
     <section id="start" hidden>
@@ -163,6 +163,12 @@
   <form method="dialog">
     <header class="dialog-kopf"><button type="button" id="import-zurueck" class="knopf knopf-klein" hidden>‹ Zurück</button><h2>Lied einfügen</h2><button type="button" class="schliessen" data-schliessen aria-label="Schließen" title="Schließen">✕</button></header>
     <p id="import-hinweis" data-text="Liedtext hineinkopieren, am besten mit Akkorden über den Zeilen oder als [C] im Text. Überschriften wie „Strophe 1“ oder „Refrain“ werden erkannt, eine Leerzeile trennt Abschnitte.">Liedtext hineinkopieren, am besten mit Akkorden über den Zeilen oder als [C] im Text. Überschriften wie „Strophe 1“ oder „Refrain“ werden erkannt, eine Leerzeile trennt Abschnitte.</p>
+    <details class="mehr" id="akkordsuche">
+      <summary>Akkorde im Netz suchen</summary>
+      <label class="feld">Titel und Interpret <input type="search" id="suche-text" autocomplete="off"></label>
+      <div class="knopfreihe" id="suche-seiten"></div>
+      <small class="hinweis" id="suche-hinweis" aria-live="polite" data-text="Öffnet die Seite neben der App, zum Nachsehen und Vergleichen. Erst beim Klick geht dein Suchwort dorthin. Beachte die Regeln der Seiten.">Öffnet die Seite neben der App, zum Nachsehen und Vergleichen. Erst beim Klick geht dein Suchwort dorthin. Beachte die Regeln der Seiten.</small>
+    </details>
     <div class="import-spalten">
       <textarea id="import-text" spellcheck="false" aria-label="Liedtext mit Akkorden" placeholder="[Strophe 1]&#10;C            G&#10;Hier steht die ers-te Zei-le&#10;Am           F&#10;und hier die zwei-te&#10;&#10;[Refrain]&#10;C   G   Am   F&#10;La la la la"></textarea>
       <div>
@@ -173,7 +179,7 @@
         <details class="mehr">
           <summary>Weitere Optionen</summary>
           <div class="feldreihe">
-            <label class="feld">Taktart <select id="import-taktart"><option>4/4</option><option>3/4</option><option>2/4</option></select></label>
+            <label class="feld">Taktart <select id="import-taktart"><option>4/4</option><option>3/4</option><option>2/4</option><option>6/8</option></select></label>
             <label class="feld">Länge einer Textzeile
               <select id="import-takte"><option value="0">automatisch</option><option value="1">1 Takt</option><option value="2">2 Takte</option><option value="4">4 Takte</option><option value="8">8 Takte</option></select>
             </label>
@@ -283,7 +289,7 @@
         <span id="musik-tempo"></span>
         <button type="button" id="musik-halb" class="knopf knopf-klein" title="Doppelt so lange Takte">halb so schnell</button>
         <button type="button" id="musik-doppelt" class="knopf knopf-klein" title="Halb so lange Takte">doppelt so schnell</button>
-        <select id="musik-taktart" aria-label="Taktart"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option></select>
+        <select id="musik-taktart" aria-label="Taktart"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option><option value="6">6/8</option></select>
         <button type="button" id="musik-eins" class="knopf knopf-klein">„1“ einen Schlag später</button>
         <label class="haken"><input type="checkbox" id="musik-klick" checked> Klick hören</label>
       </div>
@@ -346,7 +352,7 @@
         <small>Beim Laden werden Daten an YouTube (Google) übertragen.</small>
       </div>
       <div class="feldreihe">
-        <label class="feld">Schläge pro Minute <input type="text" inputmode="decimal" id="anim-bpm"></label>
+        <label class="feld"><span id="anim-bpm-name">Schläge pro Minute</span> <input type="text" inputmode="decimal" id="anim-bpm"></label>
         <label class="feld" id="anim-start-feld">Takt 1 bei Sekunde <input type="text" inputmode="decimal" id="anim-start"></label>
       </div>
       <div id="anim-sync">

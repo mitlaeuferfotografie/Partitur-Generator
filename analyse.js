@@ -315,7 +315,9 @@ window.PG = window.PG || {};
   function tempoAendern(raster, faktor) {
     const z = raster.zeiten;
     let neu = z;
-    if (faktor === 2) neu = z.flatMap(function (t, i) { return i < z.length - 1 ? [t, (t + z[i + 1]) / 2] : [t]; });
+    if (faktor > 1) neu = z.flatMap(function (t, i) {
+      return Array.from({ length: i < z.length - 1 ? faktor : 1 }, function (_, k) { return k ? t + (z[i + 1] - t) * k / faktor : t; });
+    });
     if (faktor === 0.5) {
       const summe = function (r) { return z.reduce(function (s, t, i) { return s + (i % 2 === r ? raster.staerke[i] : 0); }, 0); };
       const r = summe(1) > summe(0) ? 1 : 0;
@@ -395,8 +397,7 @@ window.PG = window.PG || {};
     };
     const a = z(neu), b = z(betont);
     const kandidaten = [];
-    [4, 3, 2].forEach(function (m) {
-      if (taktart ? m !== taktart : m === 2) return;
+    (taktart ? [taktart] : [4, 3]).forEach(function (m) {
       for (let r = 0; r < m; r++) {
         let s = 0, anzahl = 0;
         for (let i = r; i < n; i += m) { s += a[i] + 0.45 * b[i]; anzahl++; }
@@ -408,7 +409,7 @@ window.PG = window.PG || {};
     const m = kandidaten[0].takt;
     // Aufnahmen schieben manchmal Schläge ein (Pause, halber Takt). Ein einzelner
     // Takt darf deshalb kürzer oder länger sein, wenn danach alles besser passt.
-    const laengen = { 2: [3], 3: [2, 4, 5], 4: [3, 5, 6] }[m];
+    const laengen = { 2: [3], 3: [2, 4, 5], 4: [3, 5, 6], 6: [3, 9] }[m];
     const summe = [], herkunft = [];
     for (let i = 0; i < n; i++) {
       let best = i < m ? 0 : -Infinity, k = -1;
@@ -432,7 +433,7 @@ window.PG = window.PG || {};
     const kosten = function (i) {
       const s = i % takt;
       if (s === 0) return 0.05;
-      return takt === 4 && s === 2 ? 0.12 : takt === 2 ? 0.25 : 0.8;
+      return (takt === 4 && s === 2) || (takt === 6 && s === 3) ? 0.12 : takt === 2 ? 0.25 : 0.8;
     };
     let vorher = null;
     const wege = [];
@@ -525,7 +526,7 @@ window.PG = window.PG || {};
   // 5. Alles zusammen
   // ==========================================================================
 
-  // optionen: { tempoFaktor: 0.5|1|2, taktart: 0 (automatisch)|2|3|4, versatz: Schläge }
+  // optionen: { tempoFaktor: 0.5|1|2, taktart: 0 (automatisch, nie 6)|2|3|4|6 (6/8), versatz: Schläge }
   function auswerten(m, optionen) {
     if (!m.raster) {
       // Das Messfenster reicht in die Zukunft, Einsätze erscheinen darum 7 ms zu früh.
@@ -572,9 +573,24 @@ window.PG = window.PG || {};
     return summe[0] / anzahl[0] - summe[1] / anzahl[1];
   }
 
-  function taktweise(m, optionen) {
+  // Im 6/8-Takt zählt die App Achtel. Gehört hat sie meist punktierte Viertel (drei Achtel) oder Viertel (zwei).
+  function achtelRaster(m) {
+    if (m.raster.achtel) return m.raster.achtel;
+    let beste = -Infinity;
+    [3, 2, 1].forEach(function (teile) {
+      const raster = tempoAendern(m.raster, teile);
+      if (raster.schlag < 0.13 || raster.schlag > 0.45) return;
+      raster.staerke = raster.zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; });
+      let wert;
+      try { wert = taktKlarheit(taktweise(m, { taktart: 6 }, raster)); } catch (fehler) { return; }
+      if (wert > beste) { beste = wert; m.raster.achtel = raster; }
+    });
+    return m.raster.achtel || m.raster;
+  }
+
+  function taktweise(m, optionen, schlaege) {
     const o = Object.assign({ tempoFaktor: 1, taktart: 0, versatz: 0 }, optionen);
-    const raster = tempoAendern(m.raster, o.tempoFaktor);
+    const raster = schlaege || tempoAendern(o.taktart === 6 ? achtelRaster(m) : m.raster, o.tempoFaktor);
     const grenzen = hoerbar(m);
     const zeiten = raster.zeiten.filter(function (t) { return t > grenzen[0] - raster.schlag * 0.5 && t < grenzen[1] + raster.schlag * 0.25; });
     const ende = zeiten[zeiten.length - 1] + raster.schlag;
@@ -679,7 +695,7 @@ window.PG = window.PG || {};
   function woerterAnlegen(m, woerter, zeiten, vpt) {
     const takte = zeiten.length - 1;
     const dauer = (zeiten[takte] - zeiten[0]) / takte / vpt;
-    const teilung = dauer > 0.55 ? 4 : 2; // Achtel, bei langsamem Zählen Sechzehntel
+    const teilung = vpt === 6 ? 1 : dauer > 0.55 ? 4 : 2; // Achtel, bei langsamem Zählen Sechzehntel
     const proTakt = vpt * teilung, felder = [];
     for (let t = 0; t < takte; t++) for (let k = 0; k < proTakt; k++) felder.push(zeiten[t] + (zeiten[t + 1] - zeiten[t]) * k / proTakt);
     const einsatz = felder.map(function (zeit) {
@@ -690,17 +706,17 @@ window.PG = window.PG || {};
     });
     const liste = woerter.filter(function (w) { return w.zeit > zeiten[0] - dauer * 2 && w.zeit < zeiten[takte]; });
     if (!liste.length) return [];
-    const feldDauer = dauer / teilung, weite = Math.ceil(2.5 * teilung);
+    const feldDauer = dauer / teilung, weite = vpt === 6 ? 6 : Math.ceil(2.5 * teilung);
     const lage = liste.map(function (w) {
       let i = felder.findIndex(function (z) { return z > w.zeit; });
       if (i < 0) i = felder.length;
       return i ? i - 1 + (w.zeit - felder[i - 1]) / feldDauer : (w.zeit - felder[0]) / feldDauer;
     });
     const kosten = function (i, k) {
-      const d = (k - lage[i]) / teilung;
+      const d = (k - lage[i]) / (vpt === 6 ? 2 : teilung);
       // Nach einem Satzzeichen beginnt es gern auf der „1“, sonst eher auf einem vollen Schlag.
       const neuerSatz = !i || /[,.!?]$/.test(liste[i - 1].text);
-      const betont = k % proTakt === 0 ? (neuerSatz ? 1 : 0.5) : k % teilung === 0 ? 0.25 : 0;
+      const betont = k % proTakt === 0 ? (neuerSatz ? 1 : 0.5) : k % (vpt === 6 ? 3 : teilung) === 0 ? 0.25 : 0;
       return d * d * (d < 0 ? 2 : 1) - 0.3 * einsatz[k] - betont;
     };
     let vorher = new Map();

@@ -613,6 +613,7 @@ window.PG = window.PG || {};
   }
 
   function anzeigen() {
+    $("anim-bpm-name").textContent = lied.taktart === "6/8" ? "Achtel pro Minute" : "Schläge pro Minute";
     $("anim-bpm").value = String(anim.bpm).replace(".", ",");
     $("anim-start").value = String(anim.start).replace(".", ",");
     $("anim-quelle").value = anim.quelle;
@@ -743,7 +744,7 @@ window.PG = window.PG || {};
       Object.assign(anim, sync);
       merken();
       zumSchlag(-stueck.vpt);
-      status("Angepasst: " + Math.round(anim.bpm) + " Schläge pro Minute, die Partitur beginnt bei Sekunde " +
+      status("Angepasst: " + M.schlaegeText(lied.taktart, Math.round(anim.bpm)) + " pro Minute, die Partitur beginnt bei Sekunde " +
         anim.start.toFixed(1).replace(".", ",") + ". Bitte kurz anhören; stimmt es nicht, tippe selbst mit.");
     } catch (fehler) {
       if (quelle === fuer) status(fehler.message);
@@ -863,7 +864,7 @@ window.PG = window.PG || {};
     Object.assign(anim, ergebnis);
     merken();
     zumSchlag(-stueck.vpt);
-    status("Passt: " + String(anim.bpm).replace(".", ",") + " Schläge pro Minute. Drück Start; bei Bedarf unten feiner stellen.");
+    status("Passt: " + M.schlaegeText(lied.taktart, anim.bpm) + " pro Minute. Drück Start; bei Bedarf unten feiner stellen.");
   }
 
   // Beim Mithören sind Tempo und Taktanfänge genau bekannt, nur die Stille am Anfang des
@@ -1008,7 +1009,7 @@ window.PG = window.PG || {};
     videoLaden(id);
   });
   $("anim-bpm").addEventListener("change", function () {
-    anim.bpm = Math.min(300, Math.max(30, parseFloat(this.value.replace(",", ".")) || 100));
+    anim.bpm = Math.min(lied.taktart === "6/8" ? 600 : 300, Math.max(30, parseFloat(this.value.replace(",", ".")) || 100));
     tempoVergessen(anim);
     merken();
     if (quelle && !quelle.laeuft()) zumSchlag(-stueck.vpt);

@@ -6,7 +6,8 @@ window.PG = window.PG || {};
   "use strict";
   const PG = window.PG;
 
-  PG.VIERTEL_PRO_TAKT = { "2/4": 2, "3/4": 3, "4/4": 4 };
+  // Kästchen je Takt. Ein Kästchen ist ein Viertel, im 6/8-Takt ein Achtel.
+  PG.VIERTEL_PRO_TAKT = { "2/4": 2, "3/4": 3, "4/4": 4, "6/8": 6 };
   PG.MAX_STIMMEN = 10;
   PG.MAX_TAKTE = 64;
   PG.TYPEN = ["Intro", "Strophe", "Refrain", "Zwischenteil", "Outro"];
@@ -19,6 +20,13 @@ window.PG = window.PG || {};
 
   function viertelProTakt(taktart) {
     return PG.VIERTEL_PRO_TAKT[taktart] || 4;
+  }
+
+  // Zweiter Schwerpunkt im Takt: Schlag 3 im 4/4, Schlag 4 im 6/8, sonst keiner (0)
+  function taktMitte(vpt) { return vpt === 4 ? 2 : vpt === 6 ? 3 : 0; }
+  function schlaegeText(taktart, anzahl) {
+    const zahl = String(anzahl).replace(".", ",");
+    return taktart === "6/8" ? zahl + " Achtel" : anzahl === 0.5 ? "ein halber Schlag" : zahl + (anzahl === 1 ? " Schlag" : " Schläge");
   }
 
   function begrenze(wert, min, max) {
@@ -288,9 +296,36 @@ window.PG = window.PG || {};
     syncZellen(lied);
   }
 
+  // 3/4 und 6/8 haben dieselben Kästchen: zwei Takte werden zu einem oder umgekehrt, nichts geht verloren.
+  function umTakten(lied, taktart) {
+    const hin = taktart === "6/8", H = PG.Harmonie;
+    if (!lied.bausteine.length || lied.bausteine.some(function (b) { return hin ? b.laengeTakte % 2 : b.laengeTakte * 2 > PG.MAX_TAKTE; })) return false;
+    const tonart = H.tonartVon(lied);
+    lied.bausteine.forEach(function (b) {
+      if (b.akkorde) b.akkorde = H.alsTakte(H.ausTakten(b.akkorde, b.laengeTakte, hin ? 3 : 6), hin ? 6 : 3, tonart);
+      b.laengeTakte = hin ? b.laengeTakte / 2 : b.laengeTakte * 2;
+    });
+    const anker = lied.animation.anker;
+    if (anker) lied.animation.anker = hin ? anker.filter(function (_, i) { return i % 2 === 0; })
+      : anker.flatMap(function (t, i) { return i + 1 < anker.length ? [t, Math.round((t + anker[i + 1]) * 500) / 1000] : [t]; });
+    lied.taktart = taktart;
+    if (lied.auftaktBaustein) auftaktSetzen(lied, lied.auftaktBaustein.laengeViertel);
+    syncZellen(lied);
+    return true;
+  }
+
   function taktartSetzen(lied, taktart) {
     const alt = viertelProTakt(lied.taktart);
     const neu = viertelProTakt(taktart);
+    if (alt === neu) return;
+    if (taktart === "6/8" || lied.taktart === "6/8") {
+      const hin = taktart === "6/8";
+      if (hin && lied.takteProZeile === 4) lied.takteProZeile = 2;
+      else if (!hin && lied.takteProZeile === 2) lied.takteProZeile = 4;
+    }
+    if (alt + neu === 9 && umTakten(lied, taktart)) return;
+    // Gezählt werden im 6/8-Takt Achtel, das Metronom schlägt also doppelt so schnell.
+    if ((alt === 6 || neu === 6) && lied.animation.quelle === "metronom") lied.animation.bpm = Math.max(30, lied.animation.bpm * (neu === 6 ? 2 : 0.5));
     lied.taktart = taktart;
     lied.bausteine.forEach(function (b) {
       Object.keys(b.zellen).forEach(function (id) {
@@ -550,7 +585,7 @@ window.PG = window.PG || {};
 
   PG.Model = {
     TON_TIEF, TON_HOCH, noteSetzen, melodieSaeubern,
-    neueId, viertelProTakt, istBoomwhacker, hatToene, toeneVon, klingtNach, bloecke, syncZellen,
+    neueId, viertelProTakt, taktMitte, schlaegeText, istBoomwhacker, hatToene, toeneVon, klingtNach, bloecke, syncZellen,
     silbenAusText, silbenAusZeilen, textAlsString, textSetzen, textNeuVerteilen, textHinzufuegen, textEntfernen,
     silbePositionSetzen, neuesLied, neueStimme, bausteinHinzufuegen, bausteinLaengeSetzen, taktartSetzen,
     auftaktSetzen, stimmeHinzufuegen, stimmeEntfernen, instrumentSetzen, melodieSetzen, melodieHinzufuegen, bausteinVon, bausteinEntfernen,

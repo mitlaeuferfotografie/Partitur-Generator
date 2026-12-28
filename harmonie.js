@@ -24,11 +24,12 @@ window.PG = window.PG || {};
   }
 
   // akkorde: [{ grund, art ("", "m", "dim" oder null = unbekannt), gewicht }] in zeitlicher Folge
-  function passung(akkorde, tonart) {
+  // offen: Das Lied wird noch eingetragen. Dann ist der letzte Akkord kein Schluss, und der erste zählt mehr.
+  function passung(akkorde, tonart, offen) {
     let summe = 0, alle = 0;
     akkorde.forEach(function (a, i) {
       const stufe = leiter(tonart)[(a.grund - tonart % 12 + 12) % 12];
-      const rand = i === akkorde.length - 1 ? 1.5 : 1; // Lieder enden meist auf dem Grundton
+      const rand = i === (offen ? 0 : akkorde.length - 1) ? 1.5 : 1; // Lieder enden meist auf dem Grundton
       alle += a.gewicht;
       if (!stufe) return;
       const passt = a.art === null || a.art === stufe[0] || (tonart > 11 && a.art === "m" && stufe === IN_MOLL[7]);
@@ -37,10 +38,10 @@ window.PG = window.PG || {};
     return alle ? summe / alle : 0;
   }
 
-  function tonartAus(akkorde) {
+  function tonartAus(akkorde, offen) {
     let beste = 0, wert = 0;
     TONARTEN.forEach(function (_, t) {
-      const p = passung(akkorde, t);
+      const p = passung(akkorde, t, offen);
       if (p > wert + 1e-9) { wert = p; beste = t; }
     });
     return beste;
@@ -70,6 +71,17 @@ window.PG = window.PG || {};
     return folge;
   }
 
+  // Steht in den letzten beiden Takten schon etwas? Vorher ist der zuletzt eingetragene Ton nicht der Schlusston.
+  function schlussDa(lied, s) {
+    const M = PG.Model, ende = M.zeitachse(lied).pop(), noten = ende ? linie(ende.baustein, s) : [];
+    return noten.length > 0 && noten[noten.length - 1].schlag >= ende.baustein.laengeViertel - 2 * M.viertelProTakt(lied.taktart);
+  }
+
+  // Ohne Töne und Akkorde lässt sich keine Tonart erkennen.
+  function tonartUnbekannt(lied) {
+    return !akkordfolge(lied).length && !lied.stimmen.some(function (s) { return PG.Model.hatToene(s) && gefuelltIn(lied, s); });
+  }
+
   function tonartVon(lied) {
     if (lied.tonart !== null && lied.tonart !== undefined) return lied.tonart;
     const M = PG.Model, folge = akkordfolge(lied);
@@ -84,7 +96,7 @@ window.PG = window.PG || {};
         if (toene.length) folge.push({ grund: PG.NOTENREIHE.indexOf(toene[0]) % 12, art: null, gewicht: 1 });
       });
     });
-    return tonartAus(folge);
+    return tonartAus(folge, !!s && !schlussDa(lied, s));
   }
 
   // --- Melodie ---------------------------------------------------------------------
@@ -106,7 +118,7 @@ window.PG = window.PG || {};
   // Taktes (3/4 und 2/4: eines Taktes), ist es eine Melodie, außer die Töne folgen den Akkorden.
   function klingtWieMelodie(lied, s, akkordeEgal) {
     const M = PG.Model, vpt = M.viertelProTakt(lied.taktart);
-    const feld = vpt === 4 ? 2 : vpt;
+    const feld = PG.Model.taktMitte(vpt) || vpt;
     let bewegt = false, grundtoene = 0, alle = 0;
     lied.bausteine.forEach(function (b) {
       const fest = gespeichert(lied, b);
@@ -162,7 +174,7 @@ window.PG = window.PG || {};
   // Echte Folgen mit einem Akkord je Schlag sehen ähnlich aus, darum nur einmal je altem Lied.
   function altesRichten(lied) {
     lied.fassung = 2;
-    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), feld = vpt === 4 ? 2 : vpt;
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), feld = PG.Model.taktMitte(vpt) || vpt;
     const quelle = lied.stimmen.find(function (s) { return s.melodie === true && M.hatToene(s) && gefuelltIn(lied, s); })
       || lied.stimmen.find(function (s) { return M.hatToene(s) && gefuelltIn(lied, s); });
     if (!quelle) return false;
@@ -205,7 +217,7 @@ window.PG = window.PG || {};
 
   function tonartDerMelodie(lied, s) {
     const M = PG.Model;
-    const noten = M.zeitachse(lied).flatMap(function (e) { return linie(e.baustein, s); });
+    const noten = M.zeitachse(lied).flatMap(function (e) { return linie(e.baustein, s); }), fertig = schlussDa(lied, s);
     if (!noten.length) return 0;
     const letzter = noten[noten.length - 1].ton, erster = noten[0].ton;
     let beste = 0, wert = -Infinity, alle = 0;
@@ -214,7 +226,7 @@ window.PG = window.PG || {};
       const profil = t < 12 ? PROFIL_DUR : PROFIL_MOLL;
       let p = 0;
       noten.forEach(function (n) { p += profil[(n.ton - t % 12 + 12) % 12] * Math.min(n.dauer, 4) / alle; });
-      if (letzter === t % 12) p += 0.7; // Lieder enden fast immer auf dem Grundton
+      if (fertig && letzter === t % 12) p += 0.7; // Lieder enden fast immer auf dem Grundton
       if ([0, t < 12 ? 4 : 3, 7].includes((erster - t % 12 + 12) % 12)) p += 0.15;
       if (p > wert + 1e-9) { wert = p; beste = t; }
     });
@@ -228,7 +240,7 @@ window.PG = window.PG || {};
   // Sucht zu jedem halben Takt einen Akkord, der die Melodietöne trägt, und wechselt dabei möglichst
   // nur zum Taktanfang. Beginn und Schluss stehen gern auf dem Grundakkord.
   function begleiten(lied, b, stimme, tonart) {
-    const vpt = PG.Model.viertelProTakt(lied.taktart), feld = vpt === 4 ? 2 : vpt;
+    const vpt = PG.Model.viertelProTakt(lied.taktart), feld = PG.Model.taktMitte(vpt) || vpt;
     const auswahl = (tonart < 12 ? BEGLEITUNG_DUR : BEGLEITUNG_MOLL).map(function (a) {
       return { grund: (tonart + a[0]) % 12, zusatz: a[1], toene: DREIKLANG[a[1]], stufe: a[0], vorliebe: a[2] };
     });
@@ -323,7 +335,8 @@ window.PG = window.PG || {};
   function taktText(akkorde, tonart) {
     const n = akkorde.map(function (a) { return a ? akkordGrund(a.grund, tonart) + (a.zusatz || "") : "N.C."; });
     if (n.every(function (x) { return x === n[0]; })) return n[0];
-    if (n.length === 4 && n[0] === n[1] && n[2] === n[3]) return n[0] + " " + n[2];
+    const m = PG.Model.taktMitte(n.length);
+    if (m && n.every(function (x, i) { return x === n[i < m ? 0 : m]; })) return n[0] + " " + n[m];
     return n.join(" ");
   }
 
@@ -454,11 +467,10 @@ window.PG = window.PG || {};
 
   const RHYTHMUS = {
     eins: function (schlag) { return schlag === 0; },
-    halbe: function (schlag, vpt) { return schlag === 0 || (vpt === 4 && schlag === 2); },
+    halbe: function (schlag, vpt) { return schlag % (PG.Model.taktMitte(vpt) || vpt) === 0; },
     alle: function () { return true; },
     wechsel: function (schlag, vpt, rolle) {
-      if (rolle === 0 || rolle === 3) return schlag === 0 || (vpt === 4 && schlag === 2);
-      return vpt === 4 ? schlag % 2 === 1 : schlag > 0;
+      return (schlag % (PG.Model.taktMitte(vpt) || vpt) === 0) === (rolle === 0 || rolle === 3);
     }
   };
 
@@ -514,5 +526,5 @@ window.PG = window.PG || {};
     M.syncZellen(lied);
   }
 
-  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, weitereTonarten, melodieVon, quelleVon, altesRichten, vorschlag, alsZeilen, rolleVon, legende, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
+  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, tonartUnbekannt, weitereTonarten, melodieVon, quelleVon, altesRichten, vorschlag, alsZeilen, rolleVon, legende, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
 })();

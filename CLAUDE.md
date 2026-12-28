@@ -82,6 +82,16 @@
   Sprachzeichen (`spracheHoeren`), die Bibliothek nähme sonst Englisch an. Kostet im Browser fast keine Zeit, am Server je Probe etwa die Hälfte mehr.
 - Silben (`silben.js`, Wunsch vom 28.12.2026): Nur Regeln, kein Wörterbuch (die freien sind groß oder unter GPL). 97 % der Wörter aus zwölf Liedern
   wie bei LibreOffice. Getrennt wird erst nach der Melodie, sie richtet sich nach den Wortanfängen. Bindestriche der Lehrkraft bleiben.
+- 6/8-Takt (Wunsch vom 28.12.2026): Ein Kästchen ist ein Achtel, `laengeViertel`, `vpt` und Schläge zählen überall Kästchen. `M.taktMitte` nennt
+  den zweiten Schwerpunkt. In den Noten ist `teil.wert` der Notenwert in Vierteln, `dauer` zählt Kästchen. Beim Heraushören sucht `achtelRaster`
+  in `analyse.js` das passende Tempo. Von selbst schlägt die App 6/8 nie vor (nur ein Testlied steht im 6/8, es klang als 4/4).
+  Die Tonart steht als Auswahl rechts in der Tonleiste.
+- Tonart beim Eintragen von Hand (28.12.2026): Der letzte Ton gilt erst als Schlusston, wenn in den letzten beiden Takten etwas steht
+  (`schlussDa`). An 21 Fassungen von Kinderliedern stimmt die Anzeige so während des Tippens zu 80 statt 44 %, am Ende unverändert 21 von 21,
+  an zwölf Liedern mit Noten 6 von 12 nur aus der Melodie. Akkorde sagen mehr als die Melodie allein.
+- Akkordsuche (`AKKORDSEITEN` in `script.js`, Wunsch vom 28.12.2026): Nur Links auf die Suchseiten. Ultimate Guitar verbietet in seinen
+  Nutzungsbedingungen das Auslesen durch Programme, darum keine Treffer, Sterne oder Akkorde in die App holen. Einbetten sperren fast alle
+  Seiten. Das kleine Fenster öffnet ein leerer Rahmen (`suchrahmen`): So ist es wiederverwendbar, und die fremde Seite kann die App nicht umleiten.
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).

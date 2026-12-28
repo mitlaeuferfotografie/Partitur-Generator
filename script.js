@@ -194,7 +194,7 @@
     };
     const uebrige = H.TONARTEN.map(function (_, t) { return t; }).filter(function (t) { return !weitere.includes(t); });
     $("lied-tonart").replaceChildren(
-      new Option("automatisch (" + H.TONARTEN[H.tonartVon(Object.assign({}, lied, { tonart: null }))] + ")", ""),
+      new Option(H.tonartUnbekannt(lied) ? "noch offen" : H.TONARTEN[H.tonartVon(Object.assign({}, lied, { tonart: null }))] + " (automatisch)", ""),
       ...(weitere.length ? [gruppe("Passt auch", weitere), gruppe("Alle anderen", uebrige)] : uebrige.map(eintrag))
     );
   }
@@ -211,7 +211,7 @@
     const auftakt = $("lied-auftakt");
     auftakt.replaceChildren();
     for (let i = 0; i < M.viertelProTakt(lied.taktart); i++) {
-      auftakt.add(new Option(i === 0 ? "keiner" : i === 1 ? "1 Schlag" : i + " Schläge", i));
+      auftakt.add(new Option(i ? M.schlaegeText(lied.taktart, i) : "keiner", i));
     }
     auftakt.value = lied.auftaktBaustein ? lied.auftaktBaustein.laengeViertel : 0;
     $("feld-auftakt-text").hidden = !lied.auftaktBaustein;
@@ -684,8 +684,9 @@
     const muster = {
       2: [["Schlag 1", [0]], ["Schlag 2", [1]]],
       3: [["Schlag 1", [0]], ["Schlag 2 + 3", [1, 2]]],
-      4: [["Schlag 1", [0]], ["Schlag 1 + 3", [0, 2]], ["Schlag 2 + 4", [1, 3]]]
-    }[vpt].concat([["Jeder Schlag", [0, 1, 2, 3]]]);
+      4: [["Schlag 1", [0]], ["Schlag 1 + 3", [0, 2]], ["Schlag 2 + 4", [1, 3]]],
+      6: [["Schlag 1", [0]], ["Schlag 1 + 4", [0, 3]], ["Schaukeln: 1, 3, 4, 6", [0, 2, 3, 5]]]
+    }[vpt].concat([["Jeder Schlag", [0, 1, 2, 3, 4, 5]]]);
     const kasten = $("muster");
     const titel = b.name + ": " + s.name + (M.hatToene(s) ? " mit Ton " + PG.Harmonie.tonname(ton, PG.Harmonie.tonartVon(lied)) : "");
     const reihe = el("div", "knopfreihe");
@@ -794,7 +795,7 @@
     const b = M.bausteinVon(lied, gewaehlteNote.b), nr = b.melodie.findIndex(function (n) { return n.start === gewaehlteNote.start; }), n = b.melodie[nr];
     const e = partitur.querySelector('.note[data-baustein="' + CSS.escape(b.id) + '"][data-nr="' + nr + '"]');
     e.classList.add("gewaehlt");
-    const lang = n.dauer === 0.5 ? "ein halber Schlag" : n.dauer === 1 ? "1 Schlag" : String(n.dauer).replace(".", ",") + " Schläge";
+    const lang = M.schlaegeText(lied.taktart, n.dauer);
     const reihe = kaestchen(e, PG.Notenzeile.tonname(n.ton, PG.Harmonie.tonartVon(lied)) + ", " + lang, [
       ["↑", "Halbton höher (Pfeil hoch)", function () { noteAendern("hoeher"); }], ["↓", "Halbton tiefer (Pfeil runter)", function () { noteAendern("tiefer"); }],
       ["kürzer", "Halben Schlag kürzer (Pfeil links)", function () { noteAendern("kuerzer"); }], ["länger", "Halben Schlag länger (Pfeil rechts)", function () { noteAendern("laenger"); }],
@@ -871,7 +872,15 @@
     });
   }
 
+  // Der zweite Schwerpunkt liegt im 6/8-Takt auf der 4.
+  function rhythmusNamen(id, taktart) {
+    const achtel = taktart === "6/8", wechsel = $(id).querySelector('[value="wechsel"]');
+    $(id).querySelector('[value="halbe"]').textContent = achtel ? "auf Schlag 1 und 4" : "auf Schlag 1 und 3";
+    if (wechsel) wechsel.textContent = achtel ? "im Wechsel (Grundton auf 1 und 4, die anderen dazwischen)" : "im Wechsel (Grundton auf 1 und 3, die anderen auf 2 und 4)";
+  }
+
   function importVorschau() {
+    rhythmusNamen("import-rhythmus", $("import-taktart").value);
     const kasten = $("import-vorschau");
     const e = importErgebnis();
     kasten.replaceChildren();
@@ -930,6 +939,48 @@
     $("import-titel").value = "";
   });
 
+  // --- Akkorde im Netz suchen: öffnet nur die Suche der Seiten, liest dort nichts aus -------------------
+
+  const AKKORDSEITEN = [
+    ["Ultimate Guitar", "ultimate-guitar.com", "https://www.ultimate-guitar.com/search.php?search_type=title&value="],
+    ["Chordify", "chordify.net", "https://chordify.net/search/"],
+    ["Songsterr", "songsterr.com", "https://www.songsterr.com/?pattern="],
+    ["Hooktheory", "hooktheory.com", "https://www.hooktheory.com/theorytab/search?q="],
+    ["Lieder-Archiv", "lieder-archiv.de", "https://www.lieder-archiv.de/liedsuche/?search="]
+  ];
+  // Das Fenster gehört einem leeren Rahmen: So lässt es sich wiederverwenden, und die fremde Seite kann die App nicht umleiten.
+  const suchrahmen = document.body.appendChild(el("iframe"));
+  suchrahmen.hidden = true;
+
+  function akkordeSuchen(seite) {
+    const wort = $("suche-text").value.trim();
+    if (!wort) { $("suche-text").focus(); return; }
+    const adresse = seite ? seite[2] + encodeURIComponent(wort)
+      : "https://duckduckgo.com/?q=" + encodeURIComponent(wort + " (" + AKKORDSEITEN.map(function (s) { return "site:" + s[1]; }).join(" OR ") + ")");
+    // Schmales Fenster am rechten Rand. Handys und Tablets machen daraus einen neuen Tab.
+    const breite = Math.min(560, Math.round(screen.availWidth * 0.4));
+    const fenster = suchrahmen.contentWindow.open(adresse, "akkordsuche", "popup,width=" + breite + ",height=" + screen.availHeight + ",top=0,left=" + ((screen.availLeft || 0) + screen.availWidth - breite));
+    $("suche-hinweis").textContent = fenster ? $("suche-hinweis").dataset.text : "Der Browser hat das Fenster blockiert. Erlaube Pop-ups für diese Seite und klicke noch einmal.";
+    if (fenster) fenster.focus();
+  }
+
+  [null].concat(AKKORDSEITEN).forEach(function (seite) {
+    const knopf = el("button", "knopf knopf-klein", seite ? seite[0] : "Alle durchsuchen");
+    knopf.type = "button";
+    knopf.addEventListener("click", function () { akkordeSuchen(seite); });
+    $("suche-seiten").appendChild(knopf);
+  });
+  $("suche-text").addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault(); // sonst entstünde gleich eine Partitur
+    akkordeSuchen(null);
+  });
+  $("akkordsuche").addEventListener("toggle", function () {
+    if (!$("akkordsuche").open) return;
+    if (!$("suche-text").value) $("suche-text").value = $("import-titel").value;
+    $("suche-text").focus();
+  });
+
   // --- Akkordstimmen: Töne aus den Akkorden erzeugen ----------------------------------------------------
 
   const stimmenDialog = $("dialog-akkorde");
@@ -978,6 +1029,7 @@
   function akkordeOeffnen() {
     const H = PG.Harmonie, tonart = H.tonartVon(lied);
     $("akkorde-tonart").textContent = H.TONARTEN[tonart];
+    rhythmusNamen("akkorde-rhythmus", lied.taktart);
     $("akkorde-bausteine").replaceChildren.apply($("akkorde-bausteine"), lied.bausteine.map(function (b) {
       const e = el("label", "feld", b.name + " (" + b.laengeTakte + (b.laengeTakte === 1 ? " Takt)" : " Takte)"));
       const feld = el("textarea");

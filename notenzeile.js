@@ -59,34 +59,55 @@ window.PG = window.PG || {};
 
   // --- Notenwerte --------------------------------------------------------------------------
 
-  // Zerlegt eine Dauer in schreibbare Notenwerte; über den Taktstrich geht es mit einem Bindebogen.
-  function werte(start, dauer, vpt) {
+  // Ein Kästchen ist ein Viertel, im 6/8-Takt ein Achtel. teil.wert ist der Notenwert in Vierteln.
+  // m: { takt: Kästchen je Takt (beim Auftakt dessen Länge), achtel: 6/8-Takt, vor: was dem Auftakt zum ganzen Takt fehlt }
+  function mass(b, vpt) {
+    return { takt: b.istAuftakt ? b.laengeViertel : vpt, achtel: vpt === 6, vor: b.istAuftakt ? vpt - b.laengeViertel : 0 };
+  }
+
+  // Im 6/8-Takt bleiben Noten und Pausen in ihrer Dreiergruppe, nur ein ganzer Takt ist eine punktierte Halbe.
+  function werteAchtel(start, dauer, m, erlaubt) {
     const teile = [], ende = start + dauer;
     for (let t = start; t < ende - 1e-6;) {
-      const platz = Math.min(ende, (Math.floor(t / vpt + 1e-6) + 1) * vpt) - t;
-      const erlaubt = t % 1 ? [1.5, 1, 0.5] : [4, 3, 2, 1.5, 1, 0.5];
-      const d = erlaubt.find(function (x) { return x <= platz + 1e-6; }) || platz;
-      teile.push({ start: t, dauer: d });
+      const ort = (t + m.vor) % 6, rest = ende - t;
+      const d = !ort && rest >= 6 ? 6 : erlaubt.find(function (x) { return x <= rest + 1e-6 && ort % 3 + x <= 3 && (ort % 1 === 0 || x < 1); }) || rest;
+      teile.push({ start: t, dauer: d, wert: d / 2 });
       t += d;
     }
     return teile;
   }
 
-  function pausen(noten, von, bis, vpt) {
+  // Zerlegt eine Dauer in schreibbare Notenwerte; über den Taktstrich geht es mit einem Bindebogen.
+  function werte(start, dauer, m) {
+    if (m.achtel) return werteAchtel(start, dauer, m, [3, 2, 1, 0.5]);
+    const vpt = m.takt;
+    const teile = [], ende = start + dauer;
+    for (let t = start; t < ende - 1e-6;) {
+      const platz = Math.min(ende, (Math.floor(t / vpt + 1e-6) + 1) * vpt) - t;
+      const erlaubt = t % 1 ? [1.5, 1, 0.5] : [4, 3, 2, 1.5, 1, 0.5];
+      const d = erlaubt.find(function (x) { return x <= platz + 1e-6; }) || platz;
+      teile.push({ start: t, dauer: d, wert: d });
+      t += d;
+    }
+    return teile;
+  }
+
+  function pausen(noten, von, bis, m) {
     const liste = [];
     let t = von;
     noten.concat({ start: bis, dauer: 0 }).forEach(function (n) {
-      if (n.start > t) werteOhnePunkt(t, Math.min(bis, n.start) - t, vpt).forEach(function (p) { liste.push(p); });
+      if (n.start > t) werteOhnePunkt(t, Math.min(bis, n.start) - t, m).forEach(function (p) { liste.push(p); });
       t = Math.max(t, n.start + n.dauer);
     });
     return liste;
   }
-  function werteOhnePunkt(start, dauer, vpt) {
-    const teile = [];
+  function werteOhnePunkt(start, dauer, m) {
+    if (m.achtel) return werteAchtel(start, dauer, m, [2, 1, 0.5]).map(function (p) { p.ganz = p.dauer === 6; return p; });
+    const teile = [], vpt = m.takt;
     for (let t = start; t < start + dauer - 1e-6;) {
       const rest = start + dauer - t, imTakt = t % vpt;
       const d = !imTakt && rest >= vpt ? vpt : t % 1 ? 0.5 : imTakt % 2 === 0 && rest >= 2 && vpt === 4 ? 2 : rest >= 1 ? 1 : 0.5;
-      teile.push({ start: t, dauer: d, ganz: d === vpt });
+      teile.push({ start: t, dauer: d, wert: d, ganz: d === vpt });
       t += d;
     }
     return teile;
@@ -96,7 +117,7 @@ window.PG = window.PG || {};
 
   function sichtbar(lied) { return !lied.melodieAus && lied.bausteine.some(function (b) { return b.melodie; }); }
 
-  // Klänge einer Stimme als Noten: ein Kästchen ist ein Viertel, nachklingende Töne haben ihre wirkliche Länge.
+  // Klänge einer Stimme als Noten: ein Kästchen ist ein Viertel (im 6/8-Takt ein Achtel), nachklingende Töne haben ihre wirkliche Länge.
   // Geschrieben wird wie in Orff-Noten c' bis c''; Glockenspiel und Xylophon klingen höher, Bassstäbe tiefer.
   function vonStimme(stimme) {
     return function (b) {
@@ -189,7 +210,7 @@ window.PG = window.PG || {};
     }
 
     stuecke.forEach(function (st) {
-      const b = st.gruppe.baustein, takt = b.istAuftakt ? b.laengeViertel : vpt;
+      const b = st.gruppe.baustein, m = mass(b, vpt), takt = m.takt;
       const x = function (t) { return (st.spalte + t - st.start) * schlag + r.einzug; };
       const flaeche = s("rect", { x: st.spalte * schlag, y: 0, width: (st.ende - st.start) * schlag, height: r.hoehe }, "notenflaeche");
       flaeche.dataset.baustein = b.id;
@@ -202,14 +223,18 @@ window.PG = window.PG || {};
       }).filter(function (n) { return n.start < st.ende && n.start + n.dauer > st.start; });
 
       const vor = hier.map(function (n) { const a = Math.max(n.start, st.start); return { start: a, dauer: Math.min(n.start + n.dauer, st.ende) - a }; });
-      pausen(vor, st.start, st.ende, takt).forEach(function (p) {
-        if (p.dauer >= 2 || p.ganz) {
+      pausen(vor, st.start, st.ende, m).forEach(function (p) {
+        if (p.wert >= 2 || p.ganz) {
           const mitte = p.ganz ? x(p.start) - r.einzug + takt * schlag / 2 : x(p.start);
           svg.appendChild(s("rect", { x: mitte - 4, y: r.einlinig ? y(34) - (p.ganz ? 0 : HALB) : p.ganz ? y(36) : y(34) - HALB, width: 8, height: HALB }, "pause voll"));
-        } else if (p.dauer >= 1) svg.appendChild(zeichen(PAUSE_VIERTEL, x(p.start), y(34), "strich pause"));
+        } else if (p.wert >= 1) svg.appendChild(zeichen(PAUSE_VIERTEL, x(p.start), y(34), "strich pause"));
         else {
           svg.appendChild(s("circle", { cx: x(p.start) - 2, cy: y(35), r: 1.5 }, "pause voll"));
           svg.appendChild(s("path", { d: "M" + (x(p.start) - 2) + " " + y(35) + "q3 2 5 -1.5l-3 " + LINIE * 1.8 }, "strich pause"));
+          if (p.wert < 0.5) { // Sechzehntelpause
+            svg.appendChild(s("circle", { cx: x(p.start) - 3.4, cy: y(33), r: 1.5 }, "pause voll"));
+            svg.appendChild(s("path", { d: "M" + (x(p.start) - 3.4) + " " + y(33) + "q3 2 5 -1.5" }, "strich pause"));
+          }
         }
       });
 
@@ -231,7 +256,7 @@ window.PG = window.PG || {};
           g.appendChild(titel);
         }
         let davor = n.start < st.start ? x(st.start) - r.einzug - 4 : null;
-        werte(n.start, n.dauer, takt).forEach(function (teil) {
+        werte(n.start, n.dauer, m).forEach(function (teil) {
           if (teil.start < st.start || teil.start >= st.ende) return;
           const xx = x(teil.start), unten = y(tiefste), oben = y(hoechste);
           if (Math.floor(teil.start / takt) !== taktNr) {
@@ -253,37 +278,45 @@ window.PG = window.PG || {};
                 gesetzt[w.stufe] = w.a;
               }
             }
-            const leer = teil.dauer >= 2;
+            const leer = teil.wert >= 2;
             const kopf = g.appendChild(s("ellipse", { cx: kx, cy: yy, rx: 4.2, ry: 2.9, transform: "rotate(-18 " + kx.toFixed(1) + " " + yy.toFixed(1) + ")" }, leer ? "leer" : "voll"));
             if (r.bunt && w.ton !== undefined) {
               kopf.classList.add("bunt");
               kopf.style.fill = PG.BOOMWHACKER_FARBEN[PG.NOTENREIHE[w.ton === 72 ? 12 : w.ton % 12]];
               if (leer) g.appendChild(s("ellipse", { cx: kx, cy: yy, rx: 2, ry: 1.1, transform: "rotate(-18 " + kx.toFixed(1) + " " + yy.toFixed(1) + ")" }, "loch"));
             }
-            if (teil.dauer === 3 || teil.dauer === 1.5) g.appendChild(s("circle", { cx: kx + 7.5, cy: yy - (w.stufe % 2 ? 0 : HALB), r: 1.3 }, "voll"));
+            if (teil.wert === 3 || teil.wert === 1.5) g.appendChild(s("circle", { cx: kx + 7.5, cy: yy - (w.stufe % 2 ? 0 : HALB), r: 1.3 }, "voll"));
           });
-          if (teil.dauer < 4) {
+          if (teil.wert < 4) {
             const hx = xx + (rauf ? 3.9 : -3.9), fuss = rauf ? unten : oben, spitze = rauf ? oben : unten, hy = spitze + (rauf ? -20 : 20);
-            // Zwei Achtel auf einem Schlag bekommen einen gemeinsamen Balken.
-            const zuZweit = balken && balken.start === teil.start - 0.5 && teil.dauer === 0.5 && teil.start % 1;
-            if (zuZweit) {
-              const auf = balken.rauf, bx = xx + (auf ? 3.9 : -3.9), ende = auf ? Math.min(balken.spitze, oben) - 19 : Math.max(balken.spitze, unten) + 19;
-              balken.hals.setAttribute("y2", ende);
+            // Achtel auf einem Schlag bekommen einen gemeinsamen Balken, im 6/8-Takt bis zu drei.
+            const gruppe = Math.floor((teil.start + m.vor) / (m.achtel ? 3 : 1));
+            if (balken && balken.ende === teil.start && teil.wert === 0.5 && balken.gruppe === gruppe) {
+              const auf = balken.rauf, bx = xx + (auf ? 3.9 : -3.9);
+              balken.spitze = auf ? Math.min(balken.spitze, oben) : Math.max(balken.spitze, unten);
               balken.fahne.remove();
-              g.appendChild(s("line", { x1: bx, x2: bx, y1: auf ? unten : oben, y2: ende }, "hals"));
-              g.appendChild(s("line", { x1: balken.x, x2: bx, y1: ende, y2: ende }, "balken"));
-              balken = null;
+              balken.haelse.push(g.appendChild(s("line", { x1: bx, x2: bx, y1: auf ? unten : oben, y2: 0 }, "hals")));
+              balken.striche.push(g.appendChild(s("line", { x1: balken.x, x2: bx, y1: 0, y2: 0 }, "balken")));
+              const ende = String(Math.round((balken.spitze + (auf ? -19 : 19)) * 100) / 100);
+              balken.haelse.forEach(function (h) { h.setAttribute("y2", ende); });
+              balken.striche.forEach(function (h) { h.setAttribute("y1", ende); h.setAttribute("y2", ende); });
+              balken.x = bx;
+              balken.ende = teil.start + teil.dauer;
             } else {
               const hals = g.appendChild(s("line", { x1: hx, x2: hx, y1: fuss, y2: hy }, "hals"));
               balken = null;
-              if (teil.dauer === 0.5) {
-                const fahne = g.appendChild(s("path", { d: "M" + hx.toFixed(1) + " " + hy.toFixed(1) + (rauf ? "q1 5 5 7q2 3 0 6" : "q1 -5 5 -7q2 -3 0 -6") }, "strich"));
-                if (teil.start % 1 === 0) balken = { start: teil.start, rauf: rauf, x: hx, spitze: spitze, hals: hals, fahne: fahne };
+              if (teil.wert <= 0.5) {
+                const wehen = function (weg) {
+                  return g.appendChild(s("path", { d: "M" + hx.toFixed(1) + " " + (hy + (rauf ? weg : -weg)).toFixed(1) + (rauf ? "q1 5 5 7q2 3 0 6" : "q1 -5 5 -7q2 -3 0 -6") }, "strich"));
+                };
+                const fahne = wehen(0);
+                if (teil.wert < 0.5) wehen(5); // Sechzehntel
+                else if (teil.start % 1 === 0) balken = { ende: teil.start + teil.dauer, gruppe: gruppe, rauf: rauf, x: hx, spitze: spitze, haelse: [hals], striche: [], fahne: fahne };
               }
             }
           }
           if (n.wirbel) [0, 3.5].forEach(function (d) { // Wirbel, Schütteln, Reiben: zwei Schrägstriche am Hals
-            const wx = xx + (teil.dauer < 4 ? (rauf ? 3.9 : -3.9) : 0), wy = (rauf ? oben - 11 : unten + 11) + d;
+            const wx = xx + (teil.wert < 4 ? (rauf ? 3.9 : -3.9) : 0), wy = (rauf ? oben - 11 : unten + 11) + d;
             g.appendChild(s("line", { x1: wx - 3.5, x2: wx + 3.5, y1: wy + 1.5, y2: wy - 1.5 }, "balken wirbel"));
           });
           if (davor !== null) koepfe.forEach(function (w, i) {

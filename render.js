@@ -205,7 +205,8 @@ window.PG = window.PG || {};
       stuecke.forEach(function (st) {
         const zellen = st.gruppe.baustein.zellen[stimme.id];
         for (let i = st.start; i < st.ende; i++) {
-          const zelle = el("div", "zelle");
+          const mitte = lied.taktart === "6/8" && !st.gruppe.istAuftakt && i % 6 === 2; // Linie vor dem zweiten Schwerpunkt
+          const zelle = el("div", mitte ? "zelle mitte" : "zelle");
           zelle.dataset.stimme = stimme.id;
           zelle.dataset.baustein = st.gruppe.baustein.id;
           zelle.dataset.schlag = i;

@@ -106,7 +106,7 @@ window.PG = window.PG || {};
 
   // --- Vom Verlauf zu Noten ------------------------------------------------------------
 
-  const TEILUNG = 2; // Achtel
+  let teilung = 2; // Felder je Schlag: immer Achtel, im 6/8-Takt ist der Schlag schon eins
   const MITTE = 71; // h': um diese Höhe herum liegt eine Melodie gut im Notensystem
 
   // Wie weit die Aufnahme neben 440 Hz liegt, in Halbtönen
@@ -142,7 +142,7 @@ window.PG = window.PG || {};
   // Was in jedem Achtel eines Durchgangs zu hören ist
   // still: Lautstärke, unter der niemand singt
   function felderVon(v, zeiten, vonTakt, takte, vpt, stimmung, still, g) {
-    const felder = [], proTakt = vpt * TEILUNG;
+    const felder = [], proTakt = vpt * teilung;
     for (let f = 0; f < takte * proTakt; f++) {
       const t = vonTakt + Math.floor(f / proTakt), dauer = zeiten[t + 1] - zeiten[t];
       if (!dauer) return null;
@@ -289,15 +289,15 @@ window.PG = window.PG || {};
     for (let i = felder.length - 1; i >= 0; i--) { folge.unshift(stufen[k]); k = wege[i][k]; }
     const noten = [];
     folge.forEach(function (ton, i) {
-      const letzte = noten[noten.length - 1], dran = letzte && letzte.start + letzte.dauer === i / TEILUNG, f = felder[i];
+      const letzte = noten[noten.length - 1], dran = letzte && letzte.start + letzte.dauer === i / teilung, f = felder[i];
       if (!ton) {
         // Ein einzelnes stilles Achtel ist meist nur Luftholen.
-        if (dran && folge[i + 1] && i % TEILUNG) letzte.dauer += 1 / TEILUNG;
+        if (dran && folge[i + 1] && i % teilung) letzte.dauer += 1 / teilung;
         return;
       }
-      const neu = f.silbe < 0 ? f.neu >= (mitModell ? 0.5 : i % TEILUNG ? 0.75 : 0.6) : f.silbe + g.einsatz * f.neu >= g.neuAb;
-      if (dran && letzte.ton === ton && !neu) letzte.dauer += 1 / TEILUNG;
-      else noten.push({ start: i / TEILUNG, dauer: 1 / TEILUNG, ton: ton });
+      const neu = f.silbe < 0 ? f.neu >= (mitModell ? 0.5 : i % teilung ? 0.75 : 0.6) : f.silbe + g.einsatz * f.neu >= g.neuAb;
+      if (dran && letzte.ton === ton && !neu) letzte.dauer += 1 / teilung;
+      else noten.push({ start: i / teilung, dauer: 1 / teilung, ton: ton });
     });
     return noten;
   }
@@ -319,12 +319,14 @@ window.PG = window.PG || {};
   // vor, wo ein Ton beginnt; genauer geht es, wenn die Noten selbst n.silbe kennen.
   // Ergebnis: Anteil der Schläge mit einem Ton (0 = keine Stimme gefunden).
   function eintragen(lied, v, zeiten, transponieren) {
-    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart), proTakt = vpt * TEILUNG, stimmung = verstimmung(v), still = 0.1 * lautstaerke(v.pegel), durchgaenge = new Map(), g = v.noten ? MIT_MODELL : OHNE_MODELL, mitSilben = !!v.noten && v.noten.some(function (n) { return n.silbe; });
+    const M = PG.Model, vpt = M.viertelProTakt(lied.taktart);
+    teilung = vpt === 6 ? 1 : 2;
+    const proTakt = vpt * teilung, stimmung = verstimmung(v), still = 0.1 * lautstaerke(v.pegel), durchgaenge = new Map(), g = v.noten ? MIT_MODELL : OHNE_MODELL, mitSilben = !!v.noten && v.noten.some(function (n) { return n.silbe; });
     let takt = 0;
     M.zeitachse(lied).forEach(function (e) {
       if (e.istAuftakt) return;
       const takte = e.baustein.laengeTakte, felder = takt + takte < zeiten.length ? felderVon(v, zeiten, takt, takte, vpt, stimmung, still, g) : null, text = e.baustein.texte[e.textIndex];
-      const silben = text && text.silben.length ? new Set(text.silben.map(function (s) { return Math.round(s.position * TEILUNG); })) : null;
+      const silben = text && text.silben.length ? new Set(text.silben.map(function (s) { return Math.round(s.position * teilung); })) : null;
       if (felder) durchgaenge.set(e.baustein, (durchgaenge.get(e.baustein) || []).concat([{ felder: felder, silben: silben }]));
       takt += takte;
     });

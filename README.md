@@ -29,7 +29,11 @@ kein Kreuz. Die Abspielleiste sitzt unten.
 
 - **Lied einfügen:** Liedtext mit Akkorden (über den Zeilen, als `[C]` im Text
   oder ChordPro) wird zu Abschnitten, Ablauf, Silben und Boomwhacker-Tönen
-  (Grundton oder ganzer Dreiklang, auf Wunsch transponiert)
+  (Grundton oder ganzer Dreiklang, auf Wunsch transponiert). Kopfzeilen wie „Key“ oder „Capo“
+  werden überlesen, „x2“ wiederholt die Zeile oder den Abschnitt
+- **Akkorde im Netz suchen** (im Fenster „Lied einfügen“): öffnet die Suche von fünf Akkordseiten in einem
+  kleinen Fenster neben der App, auf Handy und Tablet in einem neuen Tab. „Alle durchsuchen“ geht über DuckDuckGo.
+  Die App liest dort nichts aus, die Treffer dienen zum Vergleichen
 - **Aus Musikdatei:** Tempo, Taktanfänge, Akkorde und wiederkehrende Teile werden
   aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
   Auch Liedtext und gesungene Melodie hört die App heraus, im Browser oder schneller mit dem
@@ -62,8 +66,10 @@ kein Kreuz. Die Abspielleiste sitzt unten.
 - **Melodiestimme:** „+ Melodie“ legt sie an, bei fertigen Liedern erkennt die App sie an
   den Tönen (Häkchen „Melodie“). Jede Stimme lässt sich mit „Eingeschaltet“ aus Partitur,
   Tafel, Druck und Animation herausnehmen, ohne sie zu löschen
+- **Taktarten:** 2/4, 3/4, 4/4 und 6/8. Im 6/8-Takt ist ein Kästchen ein Achtel, eine feine Linie trennt die beiden
+  Schwerpunkte. 3/4 und 6/8 lassen sich ohne Verlust ineinander umstellen. Beim Heraushören aus Musik wählt man 6/8 selbst
 - **Halbtöne passend zur Tonart:** in F-Dur steht „B“, in E-Dur „G♯“. Die Tonart
-  wird erkannt und lässt sich unter „Bearbeiten“ → „Einstellungen“ festlegen
+  wird erkannt und lässt sich unter „Bearbeiten“ rechts neben den Tönen ablesen und ändern
 - Beim Eintragen erklingt der Ton (abschaltbar unter „Einstellungen“). Am PC wählen die
   Tasten C bis H den Ton und R den Radierer; nochmal drücken wechselt z. B. von E zu E♭.
   Langes Drücken oder Rechtsklick übernimmt den Ton eines Kästchens
@@ -105,7 +111,7 @@ Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Einzige Bibliotheken sind
 Transformers.js und ONNX Runtime Web in `lib/`, geladen nur für die Text- und Melodieerkennung.
 Musikdateien bleiben auf dem Gerät. YouTube wird erst geladen, wenn man den Link in derselben Sitzung
 selbst eingegeben hat (beim Mithören oder in der Animation). Bei gespeicherten Partituren
-genügt ein Klick auf „Laden“.
+genügt ein Klick auf „Laden“. Die Akkordsuche schickt das Suchwort erst beim Klick an die gewählte Seite.
 
 ## Lokal starten
 

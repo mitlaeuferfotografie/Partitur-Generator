@@ -26,7 +26,8 @@ window.PG = window.PG || {};
   function aufSchlaegen(schlaege) {
     return function (lied, b, vpt) { return leer(b).map(function (_, i) { return schlaege.includes(i % vpt) ? "x" : ""; }); };
   }
-  const puls = aufSchlaegen([0, 1, 2, 3]), metrum = aufSchlaegen([0]);
+  const metrum = aufSchlaegen([0]);
+  function puls(lied, b, vpt) { return aufSchlaegen(vpt === 6 ? [0, 3] : [0, 1, 2, 3])(lied, b, vpt); }
 
   function textrhythmus(lied, b) {
     const r = leer(b);
@@ -35,10 +36,10 @@ window.PG = window.PG || {};
   }
 
   // Spielt in die Lücken: dort, wo ein langer Ton klingt oder Pause ist
-  function antwort(lied, b) {
+  function antwort(lied, b, vpt) {
     const r = leer(b);
     einsaetze(lied, b).forEach(function (e) {
-      for (let i = e.schlag + 1; i < Math.min(e.schlag + e.dauer, e.schlag + 4); i++) r[i] = "x";
+      for (let i = e.schlag + 1; i < Math.min(e.schlag + e.dauer, e.schlag + (vpt === 6 ? 6 : 4)); i++) if (vpt !== 6 || i % 3 === 0) r[i] = "x";
     });
     return r;
   }
@@ -72,7 +73,7 @@ window.PG = window.PG || {};
 
   function ideen(lied, s) {
     const vpt = PG.Model.viertelProTakt(lied.taktart);
-    const P = { name: "Puls, jeder Schlag", muster: puls }, E = { name: "Metrum, Betonung auf der 1", muster: metrum };
+    const P = { name: vpt === 6 ? "Puls auf Schlag 1 und 4" : "Puls, jeder Schlag", muster: puls }, E = { name: "Metrum, Betonung auf der 1", muster: metrum };
     const refrain = lied.bausteine.some(function (b) { return b.typ === "Refrain"; }) && lied.bausteine.some(function (b) { return b.typ !== "Refrain"; });
     const L = { name: "klingt auf den langen Tönen", muster: langeToene };
     if (s.klangart === "schwebe") return [L, { name: "klingt in jedem zweiten Takt", muster: takte(2, 0) }, { name: "klingt alle vier Takte", muster: takte(4, 0) }];
@@ -85,7 +86,7 @@ window.PG = window.PG || {};
       }] : [];
       return (s.instrument === "pauke" ? [E].concat(halbe, wechsel, P) : [P, E].concat(wechsel, halbe));
     }
-    const gegen = { 2: ["auf Schlag 2", [1]], 3: ["auf Schlag 2 und 3", [1, 2]], 4: ["auf Schlag 2 und 4", [1, 3]] }[vpt];
+    const gegen = { 2: ["auf Schlag 2", [1]], 3: ["auf Schlag 2 und 3", [1, 2]], 4: ["auf Schlag 2 und 4", [1, 3]], 6: ["schaukelnd auf 1, 3, 4 und 6", [0, 2, 3, 5]] }[vpt];
     return (halbe.length ? halbe : [E]).concat(
       { name: "Antwort, wenn der Gesang Pause hat", muster: antwort }, { name: gegen[0], muster: aufSchlaegen(gegen[1]) },
       { name: "Textrhythmus, spielt die Silben mit", muster: textrhythmus }, P);
