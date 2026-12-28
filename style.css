@@ -131,6 +131,8 @@ main { flex: 1; min-width: 0; padding: 12px 16px; }
 
 #start { max-width: 860px; margin: 8vh auto; }
 #start h2 { font-size: 26px; margin: 0 0 18px; }
+.starthinweis { margin: 0 0 28px; padding: 14px 18px; background: var(--papier); border-left: 4px solid var(--akzent); border-radius: 6px; line-height: 1.5; }
+.starthinweis strong { display: block; margin-bottom: 2px; font-size: 18px; }
 .startkarten { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .startkarten button {
   display: flex; flex-direction: column; gap: 4px; padding: 20px; text-align: left;
