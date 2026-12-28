@@ -99,7 +99,7 @@ window.PG = window.PG || {};
   // --- Text / Silben -------------------------------------------------------
 
   // Eine Silbe, die im Wort weitergeht, endet auf "-". Getrennt wird nur dort,
-  // wo die Lehrkraft Bindestriche eingibt (keine automatische Silbentrennung).
+  // wo Bindestriche stehen. Die setzt die Lehrkraft oder silben.js.
   function zerlegeZeile(zeile) {
     const silben = [];
     zeile.trim().split(/\s+/).filter(Boolean).forEach(function (wort) {
@@ -166,6 +166,17 @@ window.PG = window.PG || {};
     // Gleiche Silbenzahl heißt: nur ein Tippfehler korrigiert, Positionen bleiben.
     if (neu.length === t.silben.length) {
       neu.forEach(function (s, i) { s.position = t.silben[i].position; });
+    } else {
+      // Gleich viele Wörter: Nur die Trennung hat sich geändert, jedes Wort bleibt an seinem Platz.
+      const anfaenge = function (silben) {
+        return silben.map(function (s, i) { return i; }).filter(function (i) { return !i || !silben[i - 1].text.endsWith("-"); });
+      };
+      const alt = anfaenge(t.silben), jetzt = anfaenge(neu);
+      if (alt.length === jetzt.length) jetzt.forEach(function (von, w) {
+        const ort = t.silben[alt[w]].position, bis = w + 1 < jetzt.length ? jetzt[w + 1] : neu.length;
+        const platz = (w + 1 < alt.length ? t.silben[alt[w + 1]].position : baustein.laengeViertel) - ort, schritt = Math.max(0, Math.min(1, platz / (bis - von)));
+        for (let i = von; i < bis; i++) neu[i].position = Math.round(Math.min(ort + (i - von) * schritt, Math.max(ort, baustein.laengeViertel - 0.1)) * 100) / 100;
+      });
     }
     t.silben = neu;
   }

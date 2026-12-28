@@ -108,15 +108,15 @@ window.PG = window.PG || {};
     return function (bytes) { melden(bytes === null ? 0 : Math.min(1, bytes / m.bytes), bytes === null ? "rechnen" : "laden"); };
   }
 
-  // Liefert { hoeren(Int16Array mit 16 kHz) -> [{ text, start, ende }], schliessen() }
+  // Liefert { hoeren(Int16Array mit 16 kHz, Sprache oder "auto") -> { woerter: [{ text, start, ende }], sprache, sicher }, schliessen() }
   async function text(signal, melden) {
     behalten();
     const a = arbeiter(signal, ladeMelder(TEXT, melden));
     await a.schicken({ art: "text-laden", modell: TEXT }, null, "bereit");
     return {
-      hoeren: function (roh) {
+      hoeren: function (roh, sprache) {
         const ton = Float32Array.from(roh, function (x) { return x / 32768; });
-        return a.schicken({ art: "text", ton: ton }, [ton.buffer]);
+        return a.schicken({ art: "text", ton: ton, sprache: sprache }, [ton.buffer]);
       },
       schliessen: a.ende
     };

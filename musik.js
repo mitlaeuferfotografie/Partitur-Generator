@@ -235,7 +235,7 @@ window.PG = window.PG || {};
     zeichnen();
   }
 
-  // Ohne Text lässt sich nur raten: erster wiederkehrender Teil = Strophe, zweiter = Refrain.
+  // Ohne Text lässt sich nur raten, mit Text weiß es später PG.Liedtext.gliedern besser: erster wiederkehrender Teil = Strophe, zweiter = Refrain.
   function typenVorschlagen(teile) {
     const anzahl = {};
     teile.forEach(function (t) { anzahl[t.art] = (anzahl[t.art] || 0) + 1; });
@@ -457,11 +457,15 @@ window.PG = window.PG || {};
     }) : { hoeren: serverHoeren, schliessen: function () {} };
     $("musik-balken").value = 0;
     const uhr = setInterval(function () { if (nummer === lauf) melden(); }, 300);
+    // Drei Stellen im Lied hört die App ohne Vorgabe, dann steht die Sprache fest. Was dazu passt, gilt schon.
+    const proben = Array.from(new Set([0.25, 0.5, 0.75].map(function (x) { return Math.floor(x * stuecke.length); }))), stimmen = [];
+    let reihe = proben, sprache = "auto";
     async function arbeiter() {
-      while (naechstes < stuecke.length && nummer === lauf) {
-        const i = naechstes++, beginn = stuecke[i], seit = performance.now();
+      while (naechstes < reihe.length && nummer === lauf) {
+        const i = reihe[naechstes++], beginn = stuecke[i], seit = performance.now();
         laufend.set(i, seit);
-        const daten = await ohr.hoeren(alsRohton(ton, beginn));
+        const antwort = await ohr.hoeren(alsRohton(ton, beginn), sprache), daten = antwort.woerter;
+        if (sprache === "auto") stimmen.push({ stueck: i, sprache: antwort.sprache, sicher: antwort.sicher });
         // In der Überlappung gilt bis zur Mitte das frühere, danach das spätere Stück.
         const ab = i ? beginn + (LAENGE - SCHRITT) / 2 : -1;
         const bisZeit = i + 1 < stuecke.length ? stuecke[i + 1] + (LAENGE - SCHRITT) / 2 : Infinity;
@@ -473,11 +477,29 @@ window.PG = window.PG || {};
         if (nummer === lauf) melden();
       }
     }
-    try { await Promise.all(textWeg === "browser" ? [arbeiter()] : [arbeiter(), arbeiter(), arbeiter()]); } finally { clearInterval(uhr); ohr.schliessen(); }
+    const alle = function () { return Promise.all(textWeg === "browser" ? [arbeiter()] : [arbeiter(), arbeiter(), arbeiter()]); };
+    try {
+      await alle();
+      sprache = liedsprache(stimmen);
+      const passt = stimmen.filter(function (s) { return s.sprache === sprache; }).map(function (s) { return s.stueck; });
+      reihe = stuecke.map(function (_, i) { return i; }).filter(function (i) { return !passt.includes(i); });
+      naechstes = 0;
+      fertig = passt.length;
+      await alle();
+    } finally { clearInterval(uhr); ohr.schliessen(); }
     return schreibung(saeubern(funde.flat()), liedtitel());
   }
-  async function serverHoeren(roh) {
-    const antwort = await fetch("/api/text", { method: "POST", body: roh, signal: abbruch.signal });
+  // Im Zweifel Deutsch: Eine andere Sprache gilt nur, wenn die Mehrheit der Proben sie deutlich hört. Bei
+  // Vorspielen ohne Gesang rät das Modell irgendeine.
+  function liedsprache(stimmen) {
+    const summe = function (s) { return stimmen.reduce(function (n, x) { return n + (x.sprache === s ? x.sicher : 0); }, 0); };
+    return ["en", "fr", "it", "es"].find(function (s) {
+      const zahl = stimmen.filter(function (x) { return x.sprache === s; }).length;
+      return zahl >= Math.min(2, stimmen.length) && summe(s) / zahl > 0.6 && summe(s) > summe("de");
+    }) || "de";
+  }
+  async function serverHoeren(roh, sprache) {
+    const antwort = await fetch("/api/text?sprache=" + sprache, { method: "POST", body: roh, signal: abbruch.signal });
     const daten = await antwort.json();
     if (!antwort.ok) throw new Error(daten.fehler);
     return daten;
@@ -567,7 +589,8 @@ window.PG = window.PG || {};
       wahl.setAttribute("aria-label", "Bezeichnung ab Takt " + (teil.start + 1));
       PG.TYPEN.forEach(function (typ) { wahl.add(new Option(typ, typ, typ === teil.typ, typ === teil.typ)); });
       wahl.addEventListener("change", function () {
-        gleiche(teil).forEach(function (t) { t.typ = wahl.value; });
+        gleiche(teil).forEach(function (t) { t.typ = wahl.value; t.vonHand = true; });
+        ergebnis.vonHand = true;
         zeichnen();
       });
       const takte = el("div", "musik-takte");
@@ -701,16 +724,18 @@ window.PG = window.PG || {};
     ergebnis.teile = ergebnis.teile.flatMap(function (t) {
       if (!betroffen.includes(t)) return [t];
       return [
-        { start: t.start, laenge: k, art: arten[0], typ: t.typ },
-        { start: t.start + k, laenge: t.laenge - k, art: arten[1], typ: t.typ }
+        { start: t.start, laenge: k, art: arten[0], typ: t.typ, vonHand: t.vonHand },
+        { start: t.start + k, laenge: t.laenge - k, art: arten[1], typ: t.typ, vonHand: t.vonHand }
       ];
     });
+    ergebnis.vonHand = true;
     zeichnen();
   }
 
   function verbinden() {
     const teil = teilVon(gewaehlt), i = ergebnis.teile.indexOf(teil), davor = ergebnis.teile[i - 1];
-    ergebnis.teile.splice(i - 1, 2, { start: davor.start, laenge: davor.laenge + teil.laenge, art: neueArt(), typ: davor.typ });
+    ergebnis.teile.splice(i - 1, 2, { start: davor.start, laenge: davor.laenge + teil.laenge, art: neueArt(), typ: davor.typ, vonHand: davor.vonHand });
+    ergebnis.vonHand = true;
     zeichnen();
   }
 
@@ -839,6 +864,7 @@ window.PG = window.PG || {};
       const zeiten = ergebnis.takte.slice(von, bis + 1).map(function (t) { return t.zeit; });
       if (gesang && gesang.noten) gesang.noten.forEach(function (n) { delete n.silbe; });
       const gesetzt = textGewollt() ? woerterMitSchlag() : null;
+      if (gesetzt) ergebnis.teile = PG.Liedtext.gliedern(ergebnis.teile, gesetzt, ergebnis.taktart, ergebnis.vonHand);
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart + "/4", titel: liedtitel(),
         gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,

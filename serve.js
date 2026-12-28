@@ -76,8 +76,11 @@ function antworte(res, code, daten) {
   res.end(JSON.stringify(daten));
 }
 
-// Erwartet Rohton (16 Bit, mono, 16 kHz), antwortet mit [{ text, start, ende }] in Millisekunden.
+// Erwartet Rohton (16 Bit, mono, 16 kHz), antwortet mit { woerter: [{ text, start, ende }] in Millisekunden,
+// sprache, sicher }. Mit ?sprache=auto erkennt das Programm die Sprache selbst und nennt sie nur im Protokoll.
 function erkenneText(req, res) {
+  const wunsch = new URL(req.url, 'http://localhost').searchParams.get('sprache');
+  const sprache = /^(auto|[a-z]{2})$/.test(wunsch || '') ? wunsch : 'de';
   const teile = [];
   let laenge = 0;
   req.on('data', (t) => {
@@ -87,8 +90,8 @@ function erkenneText(req, res) {
   });
   req.on('end', () => {
     const p = spawn('ffmpeg', [
-      '-v', 'error', '-f', 's16le', '-ar', '16000', '-ac', '1', '-i', 'pipe:0',
-      '-af', `whisper=model=${MODELL}:language=de:queue=30:use_gpu=false:max_len=1:destination=-:format=json`,
+      '-v', sprache === 'auto' ? 'debug' : 'error', '-f', 's16le', '-ar', '16000', '-ac', '1', '-i', 'pipe:0',
+      '-af', `whisper=model=${MODELL}:language=${sprache}:queue=30:use_gpu=false:max_len=1:destination=-:format=json`,
       '-f', 'null', process.platform === 'win32' ? 'NUL' : '/dev/null',
     ], { cwd: path.join(ROOT, 'modelle'), windowsHide: true });
     let aus = '';
@@ -110,7 +113,8 @@ function erkenneText(req, res) {
           woerter.push({ text: w.text.trim(), start: w.start, ende: w.end });
         } catch (e) { /* Leerzeile */ }
       });
-      antworte(res, 200, woerter);
+      const gehoert = /auto-detected language: (\w+) \(p = ([\d.]+)\)/.exec(fehler);
+      antworte(res, 200, { woerter, sprache: gehoert ? gehoert[1] : sprache, sicher: gehoert ? Number(gehoert[2]) : 1 });
     });
     res.on('close', () => p.kill()); // Fenster geschlossen: nicht weiterrechnen
     p.stdin.on('error', () => {});

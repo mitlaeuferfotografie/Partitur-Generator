@@ -67,6 +67,19 @@
 - Ganzen Liedtext einfügen (`PG.Liedtext.einsetzen`, Wunsch vom 28.12.2026): Steht schon gehörter Text in der Partitur, behält der
   neue seine Plätze (an acht Liedern 63 bis 100 % der Wörter im richtigen Abschnitt, im Mittel 88). Ohne gehörten Text zählen nur
   Art und Länge der Abschnitte. Das stimmt bei richtigen Abschnitten, bei herausgehörten nur etwa zur Hälfte, darum die Meldung „bitte prüfen“.
+- Strophe, Refrain und Schnitte (`gliedern` in `liedtext.js`, 28.12.2026): `analyse.js` schneidet, wo sich Akkorde wiederholen, das ist oft
+  nicht der Beginn des Refrains. Darum schneidet `gliedern` dort nach, wo die Wiederkehr des Textes springt, benennt (wiederholter Text =
+  Refrain) und legt gleich benannte Nachbarn zusammen. Gemessen an zwölf Liedern mit Noten (Gehörtes aus der getrennten Stimme) und elf davon
+  (ganze Aufnahme): Schnitte auf einen Takt genau (F-Maß) 50 statt 41 und 50 statt 37 %, Teile je Lied 7,7 statt 11,5 (richtig 7,4), Takte
+  in der richtigen Art 73 und 78 % (ohne Text 42 und 45 %). Hat die Lehrkraft geschnitten, verbunden oder benannt, bleiben die Schnitte.
+  Die Popsongs (69 statt 37 % richtige Art) sind mit der alten Fassung gemessen, ohne Nachschneiden und auf Deutsch gehört.
+  Ohne Gewinn getestet: Teile ganz neu nach dem Text schneiden, mehrfach nachschneiden, niedrigere oder nur relative Schwelle,
+  Teile bis drei Takte immer an den Nachbarn hängen. Vor Änderungen mit beiden Arten zu hören messen.
+- Sprache des Liedtextes (`liedsprache` in `musik.js`, Wunsch vom 28.12.2026): Drei Stellen im Lied werden ohne Vorgabe gehört, danach gilt
+  eine Sprache fürs ganze Lied, im Zweifel Deutsch. Der Server liest sie aus dem Protokoll von ffmpeg, der Browser fragt das Modell nach dem
+  Sprachzeichen (`spracheHoeren`), die Bibliothek nähme sonst Englisch an. Kostet im Browser fast keine Zeit, am Server je Probe etwa die Hälfte mehr.
+- Silben (`silben.js`, Wunsch vom 28.12.2026): Nur Regeln, kein Wörterbuch (die freien sind groß oder unter GPL). 97 % der Wörter aus zwölf Liedern
+  wie bei LibreOffice. Getrennt wird erst nach der Melodie, sie richtet sich nach den Wortanfängen. Bindestriche der Lehrkraft bleiben.
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).

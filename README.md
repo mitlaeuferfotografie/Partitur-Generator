@@ -35,6 +35,8 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   Auch Liedtext und gesungene Melodie hört die App heraus, im Browser oder schneller mit dem
   lokalen Server (siehe unten). Wer den Liedtext hat, fügt ihn im selben Dialog ein: Dann stimmen
   die Wörter, die Aufnahme liefert nur noch die Zeiten. Ein gleichbleibender Refrain genügt einmal.
+  Mit Liedtext schneidet und benennt die App auch die Teile: Was sich im Text wiederholt, heißt Refrain.
+  Die Sprache (Deutsch, Englisch, Französisch, Italienisch, Spanisch) erkennt sie selbst.
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
@@ -70,7 +72,11 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   Instrument links, Rückgängig/Wiederholen (Strg+Z / Strg+Y)
 - Punkt-, Schwebe- und Bewegungsklang mit Anschlag und Stopp: Bei Schwebe- und
   Bewegungsklang setzt der erste Tipp den Anschlag, der zweite den Stopp
-- Silben frei verschiebbar; getrennt wird nur an eingegebenen Bindestrichen
+- **Silben:** Deutsche Wörter trennt die App beim Einfügen selbst („Son-ne“), bei vorhandenen Liedern mit
+  „Silben trennen“ unter „Abschnitte und Text“. Zusammensetzungen gelingen nicht immer, jeder Bindestrich
+  lässt sich ändern. Englische Lieder bleiben ungetrennt. Silben sind frei verschiebbar
+- **Ganzen Liedtext einfügen:** verteilt einen Text auch nachträglich auf die Abschnitte. Hatte das Lied schon
+  gehörten Text, behalten die Wörter dessen Plätze
 - Ansicht ausgeschrieben oder kompakt
 - **Tafel:** Vollbild, seitenweise (Tippen rechts/links, Pfeiltasten)
 - **Druck:** A4 quer mit Vorschau und Seitenzahl. Als Kästchen oder in echten Noten (Notenköpfe
@@ -186,7 +192,8 @@ script.js                  Oberfläche, Kästchen-Eingabe, Tafel
 analyse.js                 Musikerkennung (reine Rechnung, ohne Oberfläche)
 musik.js                   Dialog „Aus Musikdatei“ und „Mithören“
 rhythmus.js                Rhythmusvorschläge für Schlaginstrumente
-liedtext.js                Eingefügten Liedtext am Gehörten ausrichten, Silben auf Noten legen
+liedtext.js                Eingefügten Liedtext am Gehörten ausrichten, Teile schneiden und benennen, Silben auf Noten legen
+silben.js                  Deutsche Wörter in Singsilben trennen
 melodie.js                 Gesungene Tonhöhe verfolgen und in Noten umsetzen
 notenzeile.js              Notenbild (SVG): Melodie-Zeile und Druck in echten Noten
 klang.js                   Instrumentenklänge

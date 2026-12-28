@@ -16,7 +16,7 @@ self.onmessage = async function (e) {
       await textLaden(a.modell);
       postMessage({ art: "bereit" });
     } else if (a.art === "text") {
-      postMessage({ art: "ergebnis", nummer: a.nummer, wert: await text(a.ton) });
+      postMessage({ art: "ergebnis", nummer: a.nummer, wert: await text(a.ton, a.sprache) });
     } else if (a.art === "gesang") {
       const wert = await gesangTrennen(a.links, a.rechts, a.modell);
       postMessage({ art: "ergebnis", nummer: a.nummer, wert: wert }, [wert.buffer]);
@@ -70,17 +70,33 @@ async function ausDemLager(m) {
   };
 }
 
-// ton: 16 kHz, höchstens 30 Sekunden. Antwort wie vom lokalen Server: [{ text, start, ende }] in ms
-async function text(ton) {
-  const dauer = ton.length / 16000, woerter = [];
-  const r = await hoeren(ton, { language: "german", task: "transcribe", return_timestamps: "word" });
+// Welche Sprache wird gesungen? Die Bibliothek nimmt sonst Englisch an. Das Modell selbst sagt nach dem
+// Startzeichen als Erstes die Sprache voraus. Ergebnis: { sprache: "de", sicher: 0 bis 1 }
+async function spracheHoeren(ton) {
+  const { Tensor } = await import("./lib/transformers.web.min.js");
+  const wahl = hoeren.model.generation_config, eingabe = await hoeren.processor(ton);
+  const aus = await hoeren.model({
+    input_features: eingabe.input_features,
+    decoder_input_ids: new Tensor("int64", [BigInt(wahl.decoder_start_token_id)], [1, 1])
+  });
+  const werte = aus.logits.data, namen = Object.keys(wahl.lang_to_id);
+  const punkte = namen.map(function (n) { return Number(werte[wahl.lang_to_id[n]]); }), hoch = Math.max.apply(null, punkte);
+  const summe = punkte.reduce(function (s, p) { return s + Math.exp(p - hoch); }, 0);
+  Object.values(aus).forEach(function (t) { if (t && t.dispose) t.dispose(); });
+  return { sprache: namen[punkte.indexOf(hoch)].replace(/[<|>]/g, ""), sicher: 1 / summe };
+}
+
+// ton: 16 kHz, höchstens 30 Sekunden. Antwort wie vom lokalen Server, Zeiten in ms
+async function text(ton, sprache) {
+  const dauer = ton.length / 16000, woerter = [], gehoert = sprache === "auto" ? await spracheHoeren(ton) : { sprache: sprache || "de", sicher: 1 };
+  const r = await hoeren(ton, { language: gehoert.sprache, task: "transcribe", return_timestamps: "word" });
   (r.chunks || []).forEach(function (c) {
     const wort = c.text.trim(), start = c.timestamp[0], davor = woerter[woerter.length - 1];
     if (!wort || start == null || start >= dauer) return;
     if (davor && /^[-–'’]/.test(wort)) davor.text += wort; // „Beat“ + „-Box“
     else woerter.push({ text: wort, start: Math.round(start * 1000), ende: Math.round((c.timestamp[1] == null ? dauer : c.timestamp[1]) * 1000) });
   });
-  return woerter;
+  return { woerter: woerter, sprache: gehoert.sprache, sicher: gehoert.sicher };
 }
 
 // --- Gesang vom Lied trennen: dieselbe Rechnung wie trennen.py ------------------------

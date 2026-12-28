@@ -384,6 +384,12 @@
     melden((r.genau ? "Text eingesetzt." : "Text nach Länge verteilt, bitte prüfen.") +
       (n ? " " + (n === 1 ? "Ein Absatz fand" : n + " Absätze fanden") + " keinen Platz." : r.fehlt.anteil > 0.1 ? " Einige Wörter fanden keinen Platz." : ""), true);
   });
+  $("btn-silben").addEventListener("click", function () {
+    const n = PG.Silben.trennen(lied);
+    if (!n) { melden("Hier gibt es nichts zu trennen."); return; }
+    fertig();
+    melden((n === 1 ? "Ein Wort" : n + " Wörter") + " getrennt. Stimmt eine Stelle nicht, verschiebe den Bindestrich im Text.", true);
+  });
   $("btn-zurueck").addEventListener("click", function () { verlauf(undo, redo); });
   $("btn-vor").addEventListener("click", function () { verlauf(redo, undo); });
 
@@ -843,7 +849,7 @@
       $("import-transponieren").value = "0";
     }
     $("import-hinweis").textContent = importMusik
-      ? (importMusik.woerter ? "Akkorde und Text sind herausgehört: Bitte prüfe sie und trenne Silben mit Bindestrich." : "Die Akkorde sind herausgehört. Darunter kannst du den Liedtext schreiben, Silben mit Bindestrich getrennt.") + " Lass die Anzahl der Takte gleich, dann bleibt die Animation synchron."
+      ? (importMusik.woerter ? "Akkorde und Text sind herausgehört: Bitte prüfe sie." : "Die Akkorde sind herausgehört. Darunter kannst du den Liedtext schreiben.") + " Lass die Anzahl der Takte gleich, dann bleibt die Animation synchron."
       : $("import-hinweis").dataset.text;
     $("import-zurueck").hidden = !importMusik;
     dialog.returnValue = "";
@@ -917,6 +923,7 @@
       if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
       if (importMusik.youtube) PG.Animation.videoMerken(importMusik.youtube);
     }
+    if ($("import-silben").checked) PG.Silben.trennen(neu); // nach der Melodie, sie richtet sich nach den Wortanfängen
     ersetzen(neu, ohneStimme ? "Partitur erstellt. Eine gesungene Melodie war nicht zu erkennen."
       : importMusik && importMusik.gesang && importMusik.gesang.grob ? "Partitur erstellt. Die Melodie ist gröber als sonst, das Notenmodell ließ sich nicht laden." : "Partitur erstellt.", true);
     $("import-text").value = "";
