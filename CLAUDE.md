@@ -61,6 +61,12 @@
   Liedern mit Noten und ihren Hälften gemessen: drei Lieder deutlich besser, neun unverändert). Vor Änderungen neu messen.
   Ohne Gewinn getestet: ersten Akkord oder Phrasenanfänge für die Tonart werten (hängt an der Einstellung), Dur und Moll
   an die Tonart angleichen (hilft Rock, verdirbt Lieder mit Zwischendominanten).
+- Synkopen und Taktart (28.12.2026, Anlass „Shivers“, 141 im 4/4, gehört als 94 im 3/4): Oft sind nur die Achtel gleichmäßig. Findet
+  `festesTempo` bis 220 nichts, sucht es darum den Achtelpuls bis 340. Das starre Raster gilt dann nur, wenn es die Schläge fast so gut
+  trifft wie das mitgehende (`schlagRaster`), sonst liefe es bei schwankenden Liedern weg. `andereTeilung` prüft danach, ob drei oder vier
+  Schläge in den gleich langen Takt passen. Von vier auf drei gilt eine höhere Grenze, weil Swing einem Dreiertakt ähnelt. Gemessen: zwölf
+  Lieder mit Noten unverändert oder minimal besser, 192 künstliche Rhythmen 87 → 96 % richtig, „Shivers“ bei jeder Länge ab 30 Sekunden
+  richtig. Echte Aufnahmen im 3/4-Takt fehlten zum Prüfen.
 - Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
   oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
   wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).

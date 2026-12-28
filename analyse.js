@@ -256,22 +256,32 @@ window.PG = window.PG || {};
     };
     const schritt = Math.min(0.2, 12 / (n * DT));
     const werte = [];
-    for (let bpm = 60; bpm <= 220; bpm += schritt) werte.push([staerke(bpm), bpm]);
-    const spitze = werte.reduce(function (p, q) { return q[0] > p[0] ? q : p; });
-    const verwandt = function (bpm) {
-      return [0.5, 1, 2].some(function (f) { return Math.abs(bpm - spitze[1] * f) < 4; });
+    const suchen = function (von, bis) {
+      for (let bpm = von; bpm <= bis; bpm += schritt) werte.push([staerke(bpm), bpm]);
+      const spitze = werte.reduce(function (p, q) { return q[0] > p[0] ? q : p; });
+      const verwandt = function (bpm) {
+        return [0.25, 0.5, 1, 2].some(function (f) { return Math.abs(bpm - spitze[1] * f) < 4; });
+      };
+      const rest = werte.reduce(function (m, q) { return verwandt(q[1]) ? m : Math.max(m, q[0]); }, 0);
+      if (spitze[0] < rest * 1.7) return null;
+      let best = spitze;
+      for (let d = -schritt; d <= schritt; d += schritt / 20) {
+        const p = staerke(spitze[1] + d);
+        if (p > best[0]) best = [p, spitze[1] + d];
+      }
+      return best[1];
     };
-    const rest = werte.reduce(function (m, q) { return verwandt(q[1]) ? m : Math.max(m, q[0]); }, 0);
-    if (spitze[0] < rest * 1.7) return null;
-    let best = spitze;
-    for (let d = -schritt; d <= schritt; d += schritt / 20) {
-      const p = staerke(spitze[1] + d);
-      if (p > best[0]) best = [p, spitze[1] + d];
+    // Bei Synkopen sind oft nur die Achtel gleichmäßig zu hören (282 bei Tempo 141). Darum als Zweites der Achtelpuls.
+    let bpm = suchen(60, 220);
+    const ausAchteln = !bpm;
+    if (ausAchteln) {
+      bpm = suchen(220 + schritt, 340);
+      if (!bpm) return null;
+      if (bpm > 220) bpm /= 2;
     }
-    let bpm = best[1];
     const fern = function (x) { return Math.abs(Math.log2(x / 108)); };
     if (fern(bpm / 2) < fern(bpm)) bpm /= 2;
-    return bpm;
+    return { bpm: bpm, ausAchteln: ausAchteln };
   }
 
   // Festes Raster: Tempo und Versatz, bei denen die Schläge die Einsätze am besten treffen.
@@ -296,9 +306,20 @@ window.PG = window.PG || {};
   }
 
   function schlagRaster(env) {
-    const bpm = festesTempo(env);
-    if (bpm) return festesRaster(env, bpm);
-    return freiesRaster(env, tempoSchaetzen(env));
+    const t = festesTempo(env);
+    if (!t) return freiesRaster(env, tempoSchaetzen(env));
+    const fest = festesRaster(env, t.bpm);
+    if (!t.ausAchteln) return fest;
+    // Der Achtelpuls stimmt auch, wenn das Lied zwischendurch stockt. Dann muss das Raster aber mitgehen.
+    const frei = freiesRaster(env, t.bpm);
+    frei.gemessen = true; // Tempo nicht mehr auf das 1,5-Fache prüfen
+    const treffer = function (raster) {
+      return raster.zeiten.reduce(function (s, zeit) {
+        const i = Math.round(zeit / DT);
+        return s + Math.max(env[i - 1] || 0, env[i] || 0, env[i + 1] || 0);
+      }, 0) / raster.zeiten.length;
+    };
+    return treffer(fest) > treffer(frei) * 0.85 ? fest : frei;
   }
 
   function freiesRaster(env, bpm) {
@@ -539,12 +560,49 @@ window.PG = window.PG || {};
       setzen(raster);
       const e = taktweise(m, {});
       if (halbSoSchnell(e)) setzen(tempoAendern(m.raster, 2));
-      else if (!raster.fest && e.bpm * 1.5 < 200) {
+      else if (!raster.fest && !raster.gemessen && e.bpm * 1.5 < 200) {
         setzen(messen(freiesRaster(m.einsatz, e.bpm * 1.5)));
         if (taktKlarheit(taktweise(m, {})) < taktKlarheit(e) + 0.04) setzen(raster);
       }
+      const gehoert = taktweise(m, {});
+      if (andereTeilung(m, gehoert.taktart) > ANDERS[gehoert.taktart]) {
+        const bpm = gehoert.bpm * (gehoert.taktart === 3 ? 4 / 3 : 3 / 4);
+        setzen(messen(m.raster.fest ? festesRaster(m.einsatz, bpm) : freiesRaster(m.einsatz, bpm)));
+      }
     }
     return taktweise(m, optionen);
+  }
+
+  // Ein gleich langer Takt lässt sich in drei oder in vier Schläge teilen. Synkopen wie 3+3+2 klingen für die
+  // Tempomessung nach drei Schlägen (141 im 4/4-Takt wird zu 106 im 3/4-Takt). Verglichen werden die Einsätze an den
+  // Stellen, die nur zur anderen Teilung gehören, mit denen, die nur zur gehörten gehören. Über 1 heißt: andere Teilung.
+  // Für drei statt vier Schläge ist die Grenze höher, weil ein Swing-Lied 1,4 erreicht.
+  const ANDERS = { 3: 1, 4: 3 };
+  function andereTeilung(m, takt) {
+    const z = m.raster.zeiten;
+    // Geschwungene Achtel (Shuffle) treffen im 4/4-Takt auch auf Sechstel. Für drei Schläge müssen darum der zweite und
+    // der dritte Schlag beide zu hören sein, der schwächere zählt.
+    const mittel = function (stelle, lage) {
+      let summe = 0, anzahl = 0;
+      for (let i = lage; i + takt < z.length; i += takt) {
+        const k = Math.floor(stelle * takt + 1e-9), t = z[i + k] + (z[i + k + 1] - z[i + k]) * (stelle * takt - k);
+        const f = Math.round((t - 0.007) / DT); // die 7 ms aus auswerten zurück
+        summe += Math.max(m.einsatz[f - 1] || 0, m.einsatz[f] || 0, m.einsatz[f + 1] || 0);
+        anzahl++;
+      }
+      return anzahl ? summe / anzahl : 0;
+    };
+    const alle = function (stellen, lage) {
+      return stellen.reduce(function (s, x) { return s + mittel(x, lage); }, 0) / stellen.length;
+    };
+    let wert = 0;
+    for (let lage = 0; lage < takt; lage++) {
+      const p = takt === 3
+        ? alle([1 / 8, 1 / 4, 3 / 8, 5 / 8, 3 / 4, 7 / 8], lage) / (alle([1 / 6, 1 / 3, 2 / 3, 5 / 6], lage) || 0.01)
+        : Math.min(mittel(1 / 3, lage), mittel(2 / 3, lage)) / (alle([1 / 4, 3 / 4], lage) || 0.01);
+      wert = Math.max(wert, p);
+    }
+    return wert;
   }
 
   // Wechselt der Akkord in fast jedem Takt genau in der Mitte, sind es in Wahrheit zwei Takte: Das Tempo ist
