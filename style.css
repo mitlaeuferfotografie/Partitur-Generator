@@ -441,4 +441,6 @@ body:has(dialog[open]) { overflow: hidden; }
 .bearbeiten .notenzeile .note, .bearbeiten .notenflaeche { cursor: pointer; }
 
 /* Namensnennungen der Modelle, je auf eigener Zeile */
+#musik-heraus legend small { font-weight: 400; }
+#musik-probe { margin: 0 0 .5rem; font-size: .9rem; }
 #musik-nachweis:not([hidden]), #musik-nachweis-trennen:not([hidden]) { display: block; margin-top: .35rem; }

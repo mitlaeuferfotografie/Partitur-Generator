@@ -282,6 +282,7 @@ window.PG = window.PG || {};
     notenGehen = !gruende.text;
     $("musik-text-feld").hidden = $("musik-liedtext").hidden = !textWeg;
     $("musik-melodie-feld").hidden = !trennWeg;
+    $("musik-probe").hidden = !textWeg && !trennWeg;
     $("musik-text").checked = !!textWeg && !fehlt.text;
     $("musik-melodie").checked = !!trennWeg && !fehlt.gesang && !fehlt.noten;
     [["text", ["text"]], ["melodie", ["gesang", "noten"]], ["stimme", ["noten"]]].forEach(function (p) {
