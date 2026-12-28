@@ -839,32 +839,40 @@ window.PG = window.PG || {};
     tippen = [];
     $("anim-tippfeld").hidden = false;
     $("anim-tippen").textContent = "Fertig getippt";
-    status("Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). " + (anim.mitgehoert ? "4 Takte reichen, das Tempo ist schon bekannt." : "8 Takte reichen, bei schwankendem Tempo das ganze Lied."));
+    status(tippHinweis(anim));
     quelle.setzen(quelle.fruehestens);
     uhr = glatteUhr();
     spielen(true);
   }
 
   function tippenBeenden() {
-    const zeiten = tippen, ergebnis = tippenAuswerten(zeiten, stueck.vpt);
+    const passt = tippenUebernehmen(anim, tippen, stueck, lied.taktart);
     tippen = null;
     $("anim-tippfeld").hidden = true;
     $("anim-tippen").textContent = "Im Takt tippen";
     quelle.anhalten();
-    if (!ergebnis) {
-      status("Das waren zu wenige Tipper. Bitte mindestens zwei Taktanfänge.");
-      return;
-    }
-    if (anim.mitgehoert) {
-      verschieben(verschiebungAusTippen(zeiten, function (k) { return plan.zeit(stueck.auftakt + k * stueck.vpt); }));
+    if (passt) {
+      merken();
       zumSchlag(-stueck.vpt);
-      status("Passt: Der Start ist eingestellt. Drück Start; bei Bedarf unten feiner stellen.");
-      return;
     }
-    Object.assign(anim, ergebnis);
-    merken();
-    zumSchlag(-stueck.vpt);
-    status("Passt: " + M.schlaegeText(lied.taktart, anim.bpm) + " pro Minute. Drück Start; bei Bedarf unten feiner stellen.");
+    status(passt ? passt + " Drück Start; bei Bedarf unten feiner stellen." : ZU_WENIG);
+  }
+
+  // Trägt das Getippte in die Angaben zur Musik ein. Liefert die Meldung oder null, wenn es zu wenige Tipper waren.
+  const ZU_WENIG = "Das waren zu wenige Tipper. Bitte mindestens zwei Taktanfänge.";
+  function tippenUebernehmen(a, zeiten, stueck, taktart) {
+    const ergebnis = tippenAuswerten(zeiten, stueck.vpt);
+    if (!ergebnis) return null;
+    if (a.mitgehoert) {
+      const plan = zeitplan(a, stueck.vpt, stueck.auftakt);
+      versetzen(a, verschiebungAusTippen(zeiten, function (k) { return plan.zeit(stueck.auftakt + k * stueck.vpt); }));
+      return "Passt: Der Start ist eingestellt.";
+    }
+    Object.assign(a, ergebnis);
+    return "Passt: " + M.schlaegeText(taktart, a.bpm) + " pro Minute.";
+  }
+  function tippHinweis(a) {
+    return "Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). " + (a.mitgehoert ? "4 Takte reichen, das Tempo ist schon bekannt." : "8 Takte reichen, bei schwankendem Tempo das ganze Lied.");
   }
 
   // Beim Mithören sind Tempo und Taktanfänge genau bekannt, nur die Stille am Anfang des
@@ -1060,5 +1068,5 @@ window.PG = window.PG || {};
     musik: function () { return musikdatei; },
     dateiQuelle: dateiQuelle, youtubeQuelle: youtubeQuelle, glatteUhr: glatteUhr,
     dateiEintragen: dateiEintragen, videoEintragen: videoEintragen, anpassen: anpassen, versetzen: versetzen,
-    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, verschiebungAusTippen: verschiebungAusTippen, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
+    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, tippenUebernehmen: tippenUebernehmen, tippHinweis: tippHinweis, ZU_WENIG: ZU_WENIG, verschiebungAusTippen: verschiebungAusTippen, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
 })();

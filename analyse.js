@@ -239,21 +239,24 @@ window.PG = window.PG || {};
     return kette;
   }
 
+  // Wie stark steckt dieses Tempo in den Toneinsätzen?
+  function tempoStaerke(env, bpm) {
+    const w = 2 * Math.PI * bpm / 60 * DT, c = Math.cos(w), d = Math.sin(w);
+    let x = 1, y = 0, re = 0, im = 0;
+    for (let i = 0; i < env.length; i++) {
+      re += env[i] * x; im += env[i] * y;
+      const h = x * c - y * d;
+      y = x * d + y * c;
+      x = h;
+    }
+    return Math.hypot(re, im);
+  }
+
   // Gleichmäßig eingespielte Musik verrät ihr Tempo als scharfe Spitze im Spektrum
   // der Toneinsätze. Liefert null, wenn das Tempo schwankt.
   function festesTempo(env) {
     const n = env.length;
-    const staerke = function (bpm) {
-      const w = 2 * Math.PI * bpm / 60 * DT, c = Math.cos(w), d = Math.sin(w);
-      let x = 1, y = 0, re = 0, im = 0;
-      for (let i = 0; i < n; i++) {
-        re += env[i] * x; im += env[i] * y;
-        const h = x * c - y * d;
-        y = x * d + y * c;
-        x = h;
-      }
-      return Math.hypot(re, im);
-    };
+    const staerke = function (bpm) { return tempoStaerke(env, bpm); };
     const schritt = Math.min(0.2, 12 / (n * DT));
     const werte = [];
     const suchen = function (von, bis) {
@@ -308,10 +311,12 @@ window.PG = window.PG || {};
   function schlagRaster(env) {
     const t = festesTempo(env);
     if (!t) return freiesRaster(env, tempoSchaetzen(env));
-    const fest = festesRaster(env, t.bpm);
-    if (!t.ausAchteln) return fest;
-    // Der Achtelpuls stimmt auch, wenn das Lied zwischendurch stockt. Dann muss das Raster aber mitgehen.
-    const frei = freiesRaster(env, t.bpm);
+    return t.ausAchteln ? passendesRaster(env, t.bpm) : festesRaster(env, t.bpm);
+  }
+
+  // Das Tempo stimmt, aber das Lied kann zwischendurch stocken. Dann muss das Raster mitgehen.
+  function passendesRaster(env, bpm) {
+    const fest = festesRaster(env, bpm), frei = freiesRaster(env, bpm);
     frei.gemessen = true; // Tempo nicht mehr auf das 1,5-Fache prüfen
     const treffer = function (raster) {
       return raster.zeiten.reduce(function (s, zeit) {
@@ -745,6 +750,38 @@ window.PG = window.PG || {};
     return { bpm: Math.round(vpt * 60 / takt * 1000) / 1000, start: runden(zeiten[0]), anker: gleich ? null : zeiten.map(runden) };
   }
 
+  // Im Takt getippt (Sekunden, je eine „1“; dauer: Länge eines Taktes): Tempo, Taktart und „1“ kommen vom Tippen, die
+  // genauen Zeiten aus der Musik. Ersetzt das Raster in m und liefert die Optionen für auswerten.
+  // taktart 0: 4/4, wenn die Einsätze nicht deutlich für 3/4 sprechen.
+  function ausTippern(m, tipper, dauer, taktart) {
+    const env = m.einsatz;
+    const setzen = function (takt) {
+      const grob = 60 * takt / dauer, schritt = Math.min(0.2, 12 / (env.length * DT));
+      let best = [0, grob];
+      // Getippt wird auf wenige Prozent genau. Oft sind die Achtel deutlicher als die Schläge.
+      [1, 2].forEach(function (k) {
+        for (let bpm = grob * 0.96; bpm <= grob * 1.04; bpm += schritt / k / 4) {
+          const p = tempoStaerke(env, bpm * k);
+          if (p > best[0]) best = [p, bpm];
+        }
+      });
+      m.raster = passendesRaster(env, best[1]);
+      m.raster.zeiten = m.raster.zeiten.map(function (t) { return t + 0.007; }); // siehe auswerten
+      m.raster.staerke = m.raster.zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; });
+      if (takt === 6) m.raster.achtel = m.raster;
+    };
+    let takt = taktart || (240 / dauer > 210 ? 2 : 4);
+    setzen(takt);
+    if (!taktart && takt === 4 && andereTeilung(m, 4) > ANDERS[4]) setzen(takt = 3);
+    const starts = taktweise(m, { taktart: takt }).takte.map(function (t) { return t.zeit; }), stimmen = new Array(takt).fill(0);
+    tipper.forEach(function (t) {
+      const davor = starts.filter(function (z) { return z <= t; }).pop();
+      const schlaege = Math.round((t - (davor === undefined ? starts[0] : davor)) / m.raster.schlag);
+      stimmen[((schlaege % takt) + takt) % takt]++;
+    });
+    return { tempoFaktor: 1, taktart: takt, versatz: stimmen.indexOf(Math.max.apply(null, stimmen)) };
+  }
+
   function silbenzahl(wort) { return Math.max(1, (wort.toLowerCase().match(/[aeiouyäöü]+/g) || []).length); }
 
   // Setzt gehörte Wörter auf das Schlagraster. Die Zeiten der Texterkennung sind nur
@@ -825,5 +862,5 @@ window.PG = window.PG || {};
     return n.join(" ");
   }
 
-  PG.Analyse = { RATE: RATE, spektrum: spektrum, pause: pause, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
+  PG.Analyse = { RATE: RATE, ausTippern: ausTippern, spektrum: spektrum, pause: pause, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
 })();

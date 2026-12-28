@@ -149,8 +149,10 @@
       <span class="mischung"><span>Original</span><input type="range" id="spieler-mischung" min="0" max="100" value="50" aria-label="Lautstärke: Original oder Töne"><span>Töne</span></span>
       <button type="button" id="spieler-frueher" class="knopf knopf-klein" title="Die Töne kommen zu spät: 20 Millisekunden früher">Töne früher</button>
       <button type="button" id="spieler-spaeter" class="knopf knopf-klein" title="Die Töne kommen zu früh: 20 Millisekunden später">Töne später</button>
+      <button type="button" id="spieler-tippen" class="knopf knopf-klein" title="Den Start der Töne zur Aufnahme selbst vorgeben">Im Takt tippen</button>
       <button type="button" id="spieler-andere" class="knopf knopf-klein" title="Eine andere Aufnahme wählen">Aufnahme …</button>
     </span>
+    <button type="button" id="spieler-tippfeld" class="tippfeld tippfeld-klein" hidden>Bei jeder „1“ hier tippen<span id="spieler-tippzahl">0</span></button>
     <button type="button" id="spieler-zu" class="schliessen" aria-label="Abspielen beenden" title="Abspielen beenden">✕</button>
     <p id="spieler-status" role="status" hidden></p>
   </div>
@@ -291,8 +293,11 @@
         <button type="button" id="musik-doppelt" class="knopf knopf-klein" title="Halb so lange Takte">doppelt so schnell</button>
         <select id="musik-taktart" aria-label="Taktart"><option value="4">4/4</option><option value="3">3/4</option><option value="2">2/4</option><option value="6">6/8</option></select>
         <button type="button" id="musik-eins" class="knopf knopf-klein">„1“ einen Schlag später</button>
+        <button type="button" id="musik-tippen" class="knopf knopf-klein" title="Tempo und Taktanfang selbst vorgeben">Im Takt tippen</button>
+        <button type="button" id="musik-tippen-weg" class="knopf knopf-klein" hidden>Tippen verwerfen</button>
         <label class="haken"><input type="checkbox" id="musik-klick" checked> Klick hören</label>
       </div>
+      <button type="button" id="musik-tippfeld" class="tippfeld tippfeld-klein" hidden>Bei jeder „1“ hier tippen<span id="musik-tippzahl">0</span></button>
       <div class="musik-werkzeug">
         <label class="musik-eingabe"><strong id="musik-takt-nr"></strong> <input type="text" id="musik-akkorde" spellcheck="false" autocomplete="off" aria-label="Akkorde in diesem Takt"></label>
         <button type="button" id="musik-refrain" class="knopf knopf-klein">Refrain beginnt hier</button>

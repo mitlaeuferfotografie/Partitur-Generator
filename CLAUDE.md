@@ -67,6 +67,10 @@
   Schläge in den gleich langen Takt passen. Von vier auf drei gilt eine höhere Grenze, weil Swing einem Dreiertakt ähnelt. Gemessen: zwölf
   Lieder mit Noten unverändert oder minimal besser, 192 künstliche Rhythmen 87 → 96 % richtig, „Shivers“ bei jeder Länge ab 30 Sekunden
   richtig. Echte Aufnahmen im 3/4-Takt fehlten zum Prüfen.
+- „Im Takt tippen“ gibt es an drei Stellen (Wunsch vom 28.12.2026): Mitspielen und Partituransicht (`tippenUebernehmen` in `animation.js`)
+  stellen den Start der Töne zur Aufnahme ein. In der Korrektur beim Heraushören (`ausTippern` in `analyse.js`) geben die Tipper Tempo, Taktlänge
+  und „1“ vor, eingerastet wird auf die Einsätze der Musik. Taktart danach ändern behält die getippte Taktlänge. Simuliert mit ungenauen Tippern
+  an zwölf Liedern: meist 96 bis 100 % der Taktanfänge richtig, schwächer nur, wo die Aufnahme stockt.
 - Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
   oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
   wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).

@@ -36,6 +36,7 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   Die App liest dort nichts aus, die Treffer dienen zum Vergleichen
 - **Aus Musikdatei:** Tempo, Taktanfänge, Akkorde und wiederkehrende Teile werden
   aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
+  Sind Tempo oder „1“ falsch, reicht „Im Takt tippen“: vier bis acht Takte auf jede „1“ tippen.
   Auch Liedtext und gesungene Melodie hört die App heraus, im Browser oder schneller mit dem
   lokalen Server (siehe unten). Wer den Liedtext hat, fügt ihn im selben Dialog ein: Dann stimmen
   die Wörter, die Aufnahme liefert nur noch die Zeiten. Ein gleichbleibender Refrain genügt einmal.
@@ -97,7 +98,8 @@ kein Kreuz. Die Abspielleiste sitzt unten.
 - **Abspielen:** spielt die Partitur mit einem eigenen Klang je Instrument, die Melodie etwas
   lauter. Eine Markierung läuft in der Partitur mit, ein Klick in die Partitur springt dorthin. Die Klänge werden im Browser berechnet, es gibt keine Aufnahmen
 - **Original mitlaufen lassen:** In der Abspielleiste läuft auf Wunsch die eigene Musikdatei oder das
-  YouTube-Video mit. Regler für die Lautstärke, „Töne früher“ und „Töne später“ für den genauen Einsatz.
+  YouTube-Video mit. Regler für die Lautstärke, „Töne früher“ und „Töne später“ für den genauen Einsatz,
+  „Im Takt tippen“ stellt den Start nach vier Takten selbst ein.
   Bei einer unbekannten Datei sucht die App Tempo und Beginn selbst
 - **Melodie-Zeile:** schmale Notenzeile über der Partitur, nur für die Lehrkraft. Auf der
   Tafel fehlt sie immer, im Druck nur auf Wunsch. Sie entsteht aus einer Aufnahme (lokal wird

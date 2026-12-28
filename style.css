@@ -393,6 +393,13 @@ body:has(dialog[open]) { overflow: hidden; }
 }
 .tippfeld:active { background: #54307f; }
 .tippfeld span { font-size: 90px; line-height: 1; }
+.tippfeld-klein { flex-direction: row; gap: 18px; width: 100%; min-height: 96px; border-radius: 10px; font-size: 20px; }
+.tippfeld-klein[hidden] { display: none; }
+.tippfeld-klein span { min-width: 1.3em; font-size: 40px; font-variant-numeric: tabular-nums; }
+/* Beim Tippen bleiben nur die Tippfläche und „Fertig getippt“ */
+.tippt .musik-werkzeug > :not(#musik-tippen), .tippt .musik-teile { display: none; }
+.spieler.tippt .spieler-leiste > :not(.spieler-anpassen, .tippfeld, #spieler-status), .spieler.tippt .spieler-anpassen > :not(#spieler-tippen) { display: none; }
+.spieler.tippt .tippfeld { order: -1; }
 
 @media (max-width: 1000px) {
   .arbeitsflaeche { display: block; }

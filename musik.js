@@ -14,6 +14,9 @@ window.PG = window.PG || {};
   let ton = null, woerter = null; // ton: Aufnahme in 22050 Hz, woerter: [{ text, zeit }]
   let von = 0, bis = 0, gewaehlt = 0, bild = 0, aktiv = -1, geklickt = 0, lauf = 0;
 
+  let tippen = null; // Sekunden der getippten „1“, solange getippt wird
+  let getippt = null; // { zeiten, dauer }: danach richtet sich das Raster, bis das Tippen verworfen wird
+
   function status(text) { if ($("musik-status").textContent !== text) $("musik-status").textContent = text; } // sonst liest die Sprachausgabe es immer wieder vor
 
   // --- Erkennen ----------------------------------------------------------------
@@ -41,6 +44,7 @@ window.PG = window.PG || {};
       klangbild = m;
       ton = toene;
       optionen = { tempoFaktor: 1, taktart: 0, versatz: 0 };
+      getippt = null;
       auswerten();
       audio = new Audio(URL.createObjectURL(klang || alsWav(toene)));
       $("musik-ergebnis").hidden = false;
@@ -604,6 +608,7 @@ window.PG = window.PG || {};
     $("musik-tempo").textContent = Math.round(ergebnis.bpm) + (ergebnis.taktart === 6 ? " Achtel pro Minute" : " Schläge pro Minute");
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
+    $("musik-tippen-weg").hidden = !getippt;
     status((datei ? name : "Mitgehört (" + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
     $("musik-ok").disabled = false;
     dauerZeigen();
@@ -665,8 +670,13 @@ window.PG = window.PG || {};
   }
 
   function mitlaufen() {
-    if (!audio || audio.paused) { $("musik-spielen").textContent = "▶ Anhören"; return; }
+    if (!audio || audio.paused) {
+      $("musik-spielen").textContent = "▶ Anhören";
+      if (tippen) tippenBeenden(); // Lied zu Ende oder angehalten
+      return;
+    }
     bild = requestAnimationFrame(mitlaufen);
+    if (tippen) return; // Klick und Markierung säßen ja noch falsch
     const t = audio.currentTime;
     const takte = ergebnis.takte;
     let i = -1;
@@ -707,6 +717,70 @@ window.PG = window.PG || {};
       optionen = vorher;
       status(fehler.message);
     }
+  }
+
+  // --- Im Takt tippen: gibt Tempo und „1“ vor, die genauen Zeiten kommen aus der Musik -------------
+
+  function tippenStarten() {
+    tippen = [];
+    $("musik-korrektur").classList.add("tippt");
+    $("musik-tippfeld").hidden = false;
+    $("musik-tippzahl").textContent = "0";
+    $("musik-tippen").textContent = "Fertig getippt";
+    $("musik-ok").disabled = true;
+    $("musik-tippfeld").focus();
+    spielen(true);
+    status("Tippe auf jede „1“ (Leertaste oder große Fläche), 4 bis 8 Takte lang. Du kannst mitten im Lied anfangen.");
+  }
+
+  function tippenAus() {
+    tippen = null;
+    $("musik-korrektur").classList.remove("tippt");
+    $("musik-tippfeld").hidden = true;
+    $("musik-tippen").textContent = "Im Takt tippen";
+  }
+
+  function tippenBeenden() {
+    const zeiten = tippen;
+    tippenAus();
+    spielen(false);
+    $("musik-ok").disabled = false;
+    if (zeiten.length < 4) { status("Das waren zu wenige Tipper. Bitte mindestens vier Takte."); return; }
+    const vorher = getippt, dauer = 60 / PG.Animation.tippenAuswerten(zeiten, 1).bpm;
+    // Passt die gehörte Taktlänge, war nur die „1“ falsch: Die Taktart bleibt.
+    const gleich = Math.abs(dauer * ergebnis.bpm / 60 / ergebnis.taktart - 1) < 0.06;
+    getippt = { zeiten: zeiten, dauer: dauer };
+    if (!tippenAnwenden(gleich ? ergebnis.taktart : 0)) { getippt = vorher; return; }
+    ergebnis.takte.forEach(function (t, i) { if (t.zeit < zeiten[0] + 0.2) gewaehlt = i; });
+    springen(gewaehlt);
+    auswahlZeigen();
+    status("Passt: " + PG.Model.schlaegeText(ergebnis.taktart === 6 ? "6/8" : ergebnis.taktart + "/4", Math.round(ergebnis.bpm)) + " pro Minute. Hör kurz hinein. Stimmt die Taktart nicht, wähle sie aus, die Taktlänge bleibt.");
+  }
+
+  function tippenAnwenden(taktart) {
+    const raster = klangbild.raster, vorher = optionen;
+    try {
+      optionen = A.ausTippern(klangbild, getippt.zeiten, getippt.dauer, taktart);
+      auswerten();
+      geklickt = audio.currentTime;
+      return true;
+    } catch (fehler) {
+      klangbild.raster = raster;
+      optionen = vorher;
+      status(fehler.message);
+      return false;
+    }
+  }
+
+  function tipp() {
+    tippen.push(audio.currentTime);
+    $("musik-tippzahl").textContent = tippen.length;
+  }
+
+  function tippenVerwerfen() {
+    getippt = null;
+    delete klangbild.raster;
+    neuAuswerten({ tempoFaktor: 1, taktart: 0, versatz: 0 });
   }
 
   function akkordeSetzen() {
@@ -880,7 +954,18 @@ window.PG = window.PG || {};
   $("musik-spielen").addEventListener("click", function () { spielen(audio.paused); });
   $("musik-halb").addEventListener("click", function () { neuAuswerten({ tempoFaktor: optionen.tempoFaktor / 2, versatz: 0 }); });
   $("musik-doppelt").addEventListener("click", function () { neuAuswerten({ tempoFaktor: optionen.tempoFaktor * 2, versatz: 0 }); });
-  $("musik-taktart").addEventListener("change", function () { neuAuswerten({ taktart: Number(this.value), versatz: 0 }); });
+  $("musik-taktart").addEventListener("change", function () {
+    if (getippt) tippenAnwenden(Number(this.value));
+    else neuAuswerten({ taktart: Number(this.value), versatz: 0 });
+  });
+  $("musik-tippen").addEventListener("click", function () { if (tippen) tippenBeenden(); else tippenStarten(); });
+  $("musik-tippen-weg").addEventListener("click", tippenVerwerfen);
+  $("musik-tippfeld").addEventListener("pointerdown", function (e) { e.preventDefault(); tipp(); });
+  document.addEventListener("keydown", function (e) {
+    if (!tippen || e.key !== " ") return;
+    e.preventDefault();
+    if (!e.repeat) tipp();
+  });
   $("musik-eins").addEventListener("click", function () { neuAuswerten({ taktart: ergebnis.taktart, versatz: optionen.versatz + 1 }); });
   $("musik-teile").addEventListener("click", function (e) {
     const b = e.target.closest(".musik-takt");
@@ -918,6 +1003,7 @@ window.PG = window.PG || {};
   $("musik-bis").addEventListener("click", function () { bis = gewaehlt; von = Math.min(von, bis); zeichnen(); });
   dialog.addEventListener("close", function () {
     lauf++;
+    tippenAus();
     if (abbruch) abbruch.abort();
     spielen(false);
     if (dialog.returnValue === "ok" && ergebnis) {

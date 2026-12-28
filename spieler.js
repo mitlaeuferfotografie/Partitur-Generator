@@ -14,6 +14,7 @@ window.PG = window.PG || {};
   let gruppe = null, takt = 0, bild = 0, ladeNr = 0;
   let geplant = 0; // bis zu dieser Sekunde der Aufnahme sind die Töne schon eingeplant
   let schieben = false; // der Regler wird gerade gezogen
+  let tippen = null; // Sekunden der getippten „1“, solange getippt wird
 
   function status(text) {
     $("spieler-status").textContent = text;
@@ -78,7 +79,7 @@ window.PG = window.PG || {};
 
   // Änderungen an der Partitur wirken sofort, siehe lage().
   function planen() {
-    if (!quelle || !klingt()) return;
+    if (!quelle || tippen || !klingt()) return; // beim Tippen klingt nur die Aufnahme
     const l = lage(), k = PG.Klang.werk(), ziel = { ctx: k.ctx, toene: gruppe };
     const t = uhr(), jetzt = k.ctx.currentTime; // direkt nacheinander gelesen, sonst verrutschen die Töne
     const klangzeit = quelle.klangzeit || function (x) { return jetzt + x - t; };
@@ -117,6 +118,7 @@ window.PG = window.PG || {};
   }
   function schleife() {
     bild = requestAnimationFrame(schleife);
+    if (tippen) return;
     if (quelle && quelle.laeuft()) zeigen();
     else if (quelle) knoepfe();
   }
@@ -139,6 +141,7 @@ window.PG = window.PG || {};
   function schliessen() {
     ladeNr++;
     if (!quelle) return;
+    tippenAus();
     clearInterval(takt);
     cancelAnimationFrame(bild);
     quelle.anhalten();
@@ -181,7 +184,46 @@ window.PG = window.PG || {};
 
   function umschalten() {
     if (!quelle) oeffnen();
-    spielen(!quelle.laeuft());
+    if (tippen) tippenBeenden();
+    else spielen(!quelle.laeuft());
+  }
+
+  // --- Im Takt tippen: legt fest, wann in der Aufnahme die Partitur beginnt ------------------
+
+  function tippenStarten() {
+    spielen(false);
+    tippen = [];
+    leiste.classList.add("tippt");
+    $("spieler-wahl").hidden = true;
+    $("spieler-tippfeld").hidden = false;
+    $("spieler-tippzahl").textContent = "0";
+    $("spieler-tippen").textContent = "Fertig getippt";
+    $("spieler-tippfeld").focus();
+    PG.Render.markiere(PG.App.partitur, PG.App.lied(), null); // sie liefe ja noch falsch mit
+    status(A.tippHinweis(PG.App.lied().animation));
+    quelle.setzen(quelle.fruehestens);
+    spielen(true);
+  }
+
+  function tippenAus() {
+    tippen = null;
+    leiste.classList.remove("tippt");
+    $("spieler-tippfeld").hidden = true;
+    $("spieler-tippen").textContent = "Im Takt tippen";
+  }
+
+  function tippenBeenden() {
+    const lied = PG.App.lied(), passt = A.tippenUebernehmen(lied.animation, tippen, lage().stueck, lied.taktart);
+    tippenAus();
+    spielen(false);
+    if (passt) PG.App.fertig();
+    springen(0);
+    status(passt ? passt + " Drück ▶; bei Bedarf mit „Töne früher“ und „Töne später“ feiner stellen." : A.ZU_WENIG);
+  }
+
+  function tipp() {
+    tippen.push(uhr());
+    $("spieler-tippzahl").textContent = tippen.length;
   }
 
   // --- Originalaufnahme ---------------------------------------------------------------------
@@ -244,7 +286,7 @@ window.PG = window.PG || {};
     status("Video wird geladen …");
     return laden(A.youtubeQuelle(id, $("spieler-video"), status), bekannt, async function () {}).then(function () {
       if (!original) return;
-      status(bekannt ? "" : "Der Takt dieses Videos ist noch nicht bekannt. Unter „Mitspielen“, „Einstellungen“ kannst du ihn mit „Im Takt tippen“ festlegen.");
+      status(bekannt ? "" : "Der Takt dieses Videos ist noch nicht bekannt. Leg ihn mit „Im Takt tippen“ fest.");
     });
   }
 
@@ -292,7 +334,14 @@ window.PG = window.PG || {};
       status("Die Partitur beginnt jetzt bei Sekunde " + PG.App.lied().animation.start.toFixed(2).replace(".", ",") + ".");
     });
   });
+  $("spieler-tippen").addEventListener("click", function () { if (tippen) tippenBeenden(); else tippenStarten(); });
+  $("spieler-tippfeld").addEventListener("pointerdown", function (e) { e.preventDefault(); tipp(); });
   document.addEventListener("keydown", function (e) {
+    if (tippen && e.key === " ") {
+      e.preventDefault();
+      if (!e.repeat) tipp();
+      return;
+    }
     if (!quelle || e.repeat || document.querySelector("dialog[open]") || e.target.closest("input:not([type=range]):not([type=checkbox]), select, textarea, button, summary")) return;
     if (e.key === " ") { e.preventDefault(); umschalten(); }
   });
