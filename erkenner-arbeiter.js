@@ -45,6 +45,14 @@ async function textLaden(m) {
       postMessage({ art: "laden", bytes: Object.values(stand).reduce(function (n, x) { return n + x; }, 0) });
     }
   });
+  // Bei Zeiten je Wort gibt die Bibliothek ihren Zwischenspeicher auf dem Grafikchip nie frei. Er wuchs so
+  // mit jedem Abschnitt, bis der Arbeitsspeicher voll war (4 GB bei einem Lied von vier Minuten).
+  const modell = hoeren.model, wortZeiten = modell._extract_token_timestamps;
+  modell._extract_token_timestamps = function (ausgabe) {
+    const zeiten = wortZeiten.apply(this, arguments);
+    if (ausgabe.past_key_values) ausgabe.past_key_values.dispose();
+    return zeiten;
+  };
 }
 
 // Die Bibliothek fragt auch bei gespeichertem Modell noch im Netz nach und lässt dabei die Fassung weg.
