@@ -157,7 +157,7 @@ window.PG = window.PG || {};
   // Folgt auf jede Strophe derselbe Refrain, wiederholen sich die Akkorde von beiden als ein Block. Wo darin der
   // Refrain beginnt, zeigt nur der Text: Dort springt die Wiederkehr. Alle gleichen Teile werden gleich geschnitten.
   function schneiden(teile, woerter, wert, taktart) {
-    const arten = Array.from(new Set(teile.map(function (t) { return t.art + "/" + t.laenge; })));
+    const arten = Array.from(new Set(teile.filter(function (t) { return !t.markiert; }).map(function (t) { return t.art + "/" + t.laenge; })));
     arten.forEach(function (art) {
       const gleiche = teile.filter(function (t) { return t.art + "/" + t.laenge === art; }), laenge = gleiche[0].laenge;
       const zahl = new Float64Array(laenge), summe = new Float64Array(laenge);
@@ -196,7 +196,7 @@ window.PG = window.PG || {};
       const paar = function (i, a, b) { return gleicherTeil(teile[i], a) && gleicherTeil(teile[i + 1], b) && teile[i].typ === teile[i + 1].typ; };
       const i = teile.findIndex(function (a, k) {
         const b = teile[k + 1];
-        if (!b || a.typ !== b.typ || gleicherTeil(a, b) || a.laenge + b.laenge > 24) return false;
+        if (!b || a.markiert || b.markiert || a.typ !== b.typ || gleicherTeil(a, b) || a.laenge + b.laenge > 24) return false;
         return !teile.some(function (x, m) { return gleicherTeil(x, a) && !paar(m, a, b); }) ||
           !teile.some(function (x, m) { return gleicherTeil(x, b) && !(m && paar(m - 1, a, b)); });
       });
@@ -210,10 +210,84 @@ window.PG = window.PG || {};
     }
   }
 
+  // --- Refrain markieren -----------------------------------------------------------------------
+
+  // Die Lehrkraft zeigt einen Refrain, hier kommen die übrigen: Stellen, deren Akkorde ihm deutlich ähnlicher sind
+  // als das Lied im Durchschnitt. akkorde: Text je Takt („C G“). gesperrt: [{ start, laenge }], dort nicht suchen.
+  // Ergebnis: [{ start, laenge }], am Ende des Liedes auch etwas kürzer, oder null, wenn die Akkorde überall gleich sind und nichts verraten.
+  function refrainSuchen(akkorde, start, laenge, gesperrt) {
+    const takte = akkorde.map(function (text) {
+      const a = text.split(" ");
+      return [0, 1, 2, 3].map(function (i) { return a[Math.floor(i * a.length / 4)]; });
+    });
+    const grund = function (a) { return a.replace(/^([A-H](?:is|[#b♯♭])?).*/, "$1"); };
+    const wert = [];
+    const kurz = laenge - Math.min(2, Math.floor(laenge / 4)); // der letzte Refrain hört oft etwas früher auf
+    for (let s = 0; s + kurz <= takte.length; s++) {
+      const hier = Math.min(laenge, takte.length - s);
+      let summe = 0;
+      for (let k = 0; k < hier; k++) takte[start + k].forEach(function (a, i) {
+        const b = takte[s + k][i];
+        summe += a === b ? 1 : grund(a) === grund(b) ? 0.5 : 0;
+      });
+      wert.push(summe / hier / 4);
+    }
+    const mitte = wert.slice().sort(function (a, b) { return a - b; })[wert.length >> 1];
+    const stoert = function (s, x) { return s < x.start + x.laenge && s + laenge > x.start; };
+    const frei = wert.map(function (w, s) { return { start: s, laenge: Math.min(laenge, takte.length - s), wert: (w - mitte) / (1 - mitte || 1) }; }).filter(function (x) {
+      return !stoert(x.start, { start: start, laenge: laenge });
+    }).sort(function (a, b) { return b.wert - a.wert; });
+    const waehlen = function (tabu) {
+      const gewaehlt = [];
+      frei.forEach(function (x) {
+        const passt = x.wert >= Math.max(0.1, 0.7 * frei[0].wert) && !tabu.concat(gewaehlt).some(function (g) { return stoert(x.start, g); });
+        if (passt) gewaehlt.push(x);
+      });
+      return gewaehlt;
+    };
+    if ((waehlen([]).length + 1) * laenge > 0.7 * takte.length) return null;
+    return waehlen(gesperrt || []).map(function (x) { return { start: x.start, laenge: x.laenge }; });
+  }
+
+  // Schneidet die Refrains aus den Teilen heraus. stellen: [{ start, laenge }] ohne Überschneidung.
+  function refrainEinsetzen(teile, stellen) {
+    const nr = neueArt(teile), arten = new Map(), aus = [];
+    const art = function (name) { if (!arten.has(name)) arten.set(name, nr + 1 + arten.size); return arten.get(name); };
+    const letzter = teile[teile.length - 1], ende = letzter.start + letzter.laenge;
+    stellen = stellen.slice().sort(function (a, b) { return a.start - b.start; });
+    const luecke = function (von, bis) {
+      const stuecke = [];
+      teile.forEach(function (t) {
+        const a = Math.max(von, t.start), e = Math.min(bis, t.start + t.laenge);
+        if (a >= e) return;
+        const ganz = e - a === t.laenge, davor = stuecke[stuecke.length - 1];
+        // Ein einzelner Rest-Takt gehört zum Nachbarn.
+        if (davor && (davor.laenge === 1 || !ganz && e - a === 1)) {
+          stuecke[stuecke.length - 1] = Object.assign({}, davor.laenge === 1 ? t : davor, { start: davor.start, laenge: e - davor.start, art: art([davor.art, t.art, a - davor.start, e - a].join()) });
+        } else stuecke.push(Object.assign({}, t, { start: a, laenge: e - a, art: ganz ? t.art : art([t.art, a - t.start, e - a].join()) }));
+      });
+      stuecke.forEach(function (t) {
+        delete t.markiert;
+        if (t.typ === "Refrain") t.typ = "Strophe";
+        if (!t.vonHand && (t.typ === "Intro" && t.start || t.typ === "Outro" && t.start + t.laenge < ende)) t.typ = "Zwischenteil";
+        aus.push(t);
+      });
+    };
+    let hier = 0;
+    stellen.forEach(function (s) {
+      luecke(hier, s.start);
+      aus.push({ start: s.start, laenge: s.laenge, art: nr, typ: "Refrain", vonHand: true, markiert: true });
+      hier = s.start + s.laenge;
+    });
+    luecke(hier, ende);
+    return aus;
+  }
+
   // Schneidet und benennt die Teile nach dem Gesang: Wiederholt sich der Text, ist es der Refrain, sonst eine
   // Strophe. Teile mit denselben Akkorden heißen gleich. teile: [{ start, laenge, art, typ }] in Takten,
   // woerter: [{ text, schlag }]. vonHand: Die Lehrkraft hat Teile geschnitten oder benannt, dann bleiben
-  // die Schnitte, und von Hand benannte Teile (vonHand am Teil) behalten ihren Namen.
+  // die Schnitte, und von Hand benannte Teile (vonHand am Teil) behalten ihren Namen. Hat sie mehrere
+  // Refrains markiert, heißt sonst nichts Refrain.
   function gliedern(teile, woerter, taktart, vonHand) {
     if (woerter.length < 8) return teile;
     const wert = wiederkehr(woerter, taktart * 4);
@@ -240,10 +314,11 @@ window.PG = window.PG || {};
     const ersatz = !klar && erster && zweiter && mittel(erster) >= 0.55 && mittel(erster) >= 1.5 * mittel(zweiter) ? erster : null;
     const refrain = function (t) { return gruppe(t) === ersatz || !ersatz && mittel(gruppe(t)) > 0.75; };
     const nurRefrain = !teile.some(function (t, i) { return gesungen[i] && !refrain(t); });
+    const markiert = teile.filter(function (t) { return t.markiert; }).length > 1;
     const typen = teile.map(function (t, i) {
       if (t.vonHand) return t.typ;
       if (!gesungen[i]) return i === 0 ? "Intro" : i === teile.length - 1 ? "Outro" : "Zwischenteil";
-      return refrain(t) && !nurRefrain ? "Refrain" : "Strophe";
+      return refrain(t) && !nurRefrain && !markiert ? "Refrain" : "Strophe";
     });
     teile = teile.map(function (t, i) {
       const einzeln = t.laenge < 3 && !t.vonHand && i && typen[i - 1] === typen[i + 1]; // ein, zwei Takte mitten in einem Teil
@@ -535,5 +610,5 @@ window.PG = window.PG || {};
     });
   }
 
-  PG.Liedtext = { silbenzahl: silbenzahl, lesen: lesen, abgleichen: abgleichen, verbinden: verbinden, gliedern: gliedern, einsetzen: einsetzen };
+  PG.Liedtext = { refrainSuchen: refrainSuchen, refrainEinsetzen: refrainEinsetzen, silbenzahl: silbenzahl, lesen: lesen, abgleichen: abgleichen, verbinden: verbinden, gliedern: gliedern, einsetzen: einsetzen };
 })();

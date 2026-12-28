@@ -80,6 +80,11 @@
   Ebenfalls verworfen (28.12.2026, zwölf Lieder mit Noten und zehn Popsongs): Teile bevorzugt auf dem Grundton beginnen lassen, Teile mit gleichen
   Akkorden nach dem Text trennen, Raster nach Gesangspausen schieben. Die ersten beiden halfen nur „Über den Wolken“ (Schnitte 0 auf 48 und 59 %), an den
   neun anderen Popsongs blieb es bei 55 %. Schwach sind Lieder mit derselben Akkordschleife in Strophe und Refrain.
+- Refrain markieren (`refrainSuchen` und `refrainEinsetzen` in `liedtext.js`, Wunsch vom 28.12.2026): Die Lehrkraft zeigt einen Refrain, die App
+  sucht die übrigen nur über die Akkorde, verglichen mit dem Durchschnitt des Liedes. Das geht sofort, auch ohne Text. Mit Text und Markierung:
+  richtige Art 93 statt 69 % (sieben Lieder mit Noten), 77 statt 68 % (zehn Popsongs), Schnitte 72 statt 55 und 68 statt 50 %. Sind die Akkorde
+  überall gleich (Grenze: mehr als 70 % des Liedes wären Refrain), sucht sie nicht, sondern bittet um weitere Markierungen. Der Text allein war
+  zum Suchen schlechter als die Akkorde. Markierte Refrains auf dieselben Akkorde zu bringen, machte sie nicht richtiger.
 - Sprache des Liedtextes (`liedsprache` in `musik.js`, Wunsch vom 28.12.2026): Drei Stellen im Lied werden ohne Vorgabe gehört, danach gilt
   eine Sprache fürs ganze Lied, im Zweifel Deutsch. Der Server liest sie aus dem Protokoll von ffmpeg, der Browser fragt das Modell nach dem
   Sprachzeichen (`spracheHoeren`), die Bibliothek nähme sonst Englisch an. Kostet im Browser fast keine Zeit, am Server je Probe etwa die Hälfte mehr.

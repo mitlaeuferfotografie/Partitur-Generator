@@ -40,6 +40,7 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   lokalen Server (siehe unten). Wer den Liedtext hat, fügt ihn im selben Dialog ein: Dann stimmen
   die Wörter, die Aufnahme liefert nur noch die Zeiten. Ein gleichbleibender Refrain genügt einmal.
   Mit Liedtext schneidet und benennt die App auch die Teile: Was sich im Text wiederholt, heißt Refrain.
+  Wer einen Refrain markiert (Anfang und letzter Takt), bekommt die übrigen dazu gesucht.
   Die Sprache (Deutsch, Englisch, Französisch, Italienisch, Spanisch) erkennt sie selbst.
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel

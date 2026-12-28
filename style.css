@@ -331,6 +331,11 @@ dialog .feld :focus-visible { outline-offset: 0; }
 .musik-takt.aus { opacity: .3; }
 .musik-takt.gewaehlt { border-color: var(--akzent); }
 .musik-takt.klingt { box-shadow: 0 0 0 3px #ffd84d; background: #ffd84d; }
+@media (max-width: 600px) {
+  .musik-teil { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .musik-teil select { justify-self: start; }
+  .musik-takte { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 
 /* --- Abspielleiste --- */
 

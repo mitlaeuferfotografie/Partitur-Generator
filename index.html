@@ -293,15 +293,16 @@
         <button type="button" id="musik-eins" class="knopf knopf-klein">„1“ einen Schlag später</button>
         <label class="haken"><input type="checkbox" id="musik-klick" checked> Klick hören</label>
       </div>
-      <div id="musik-teile" class="musik-teile"></div>
       <div class="musik-werkzeug">
         <label class="musik-eingabe"><strong id="musik-takt-nr"></strong> <input type="text" id="musik-akkorde" spellcheck="false" autocomplete="off" aria-label="Akkorde in diesem Takt"></label>
+        <button type="button" id="musik-refrain" class="knopf knopf-klein">Refrain beginnt hier</button>
         <button type="button" id="musik-teilen" class="knopf knopf-klein">Neuer Teil ab hier</button>
         <button type="button" id="musik-verbinden" class="knopf knopf-klein">Mit vorigem Teil verbinden</button>
         <button type="button" id="musik-von" class="knopf knopf-klein">Partitur beginnt hier</button>
         <button type="button" id="musik-bis" class="knopf knopf-klein">Partitur endet hier</button>
-        <small id="musik-gilt"></small>
+        <small id="musik-gilt" role="status"></small>
       </div>
+      <div id="musik-teile" class="musik-teile"></div>
       </details>
       <fieldset id="musik-heraus"><legend>Aus dem Gesang heraushören <small>(experimentell)</small></legend>
         <p id="musik-probe" hidden>Text und Melodie enthalten meist Fehler. Bitte prüfe und korrigiere beides, bevor du es im Unterricht nutzt.</p>

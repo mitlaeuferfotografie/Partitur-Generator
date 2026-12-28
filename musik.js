@@ -232,6 +232,7 @@ window.PG = window.PG || {};
     von = 0;
     bis = ergebnis.takte.length - 1;
     gewaehlt = 0;
+    refrainAb = null;
     zeichnen();
   }
 
@@ -589,8 +590,8 @@ window.PG = window.PG || {};
       wahl.setAttribute("aria-label", "Bezeichnung ab Takt " + (teil.start + 1));
       PG.TYPEN.forEach(function (typ) { wahl.add(new Option(typ, typ, typ === teil.typ, typ === teil.typ)); });
       wahl.addEventListener("change", function () {
-        gleiche(teil).forEach(function (t) { t.typ = wahl.value; t.vonHand = true; });
-        ergebnis.vonHand = true;
+        gleiche(teil).forEach(function (t) { t.typ = wahl.value; t.vonHand = true; t.markiert = t.markiert && t.typ === "Refrain"; });
+        geschnitten();
         zeichnen();
       });
       const takte = el("div", "musik-takte");
@@ -639,6 +640,11 @@ window.PG = window.PG || {};
     $("musik-akkorde").value = ergebnis.takte[gewaehlt].text;
     const teil = teilVon(gewaehlt), n = gleiche(teil).length;
     $("musik-gilt").textContent = n > 1 ? "Änderungen gelten für alle " + n + " gleichen Teile." : "";
+    if (refrainAb !== null) $("musik-gilt").textContent = "Klick jetzt auf den letzten Takt des Refrains.";
+    $("musik-refrain").textContent = refrainAb !== null ? "Abbrechen" : teil.markiert ? "Kein Refrain" : "Refrain beginnt hier";
+    ["musik-teilen", "musik-verbinden", "musik-von", "musik-bis"].forEach(function (id) { $(id).hidden = refrainAb !== null; });
+    $("musik-akkorde").disabled = refrainAb !== null;
+    if (refrainAb !== null) return;
     $("musik-teilen").disabled = gewaehlt === teil.start;
     $("musik-verbinden").disabled = teil.start === 0;
   }
@@ -717,6 +723,58 @@ window.PG = window.PG || {};
     zeichnen();
   }
 
+  // Ab jetzt bleiben die Schnitte, und markierte Refrains gehören zum neuen Stand der Teile.
+  function geschnitten() {
+    ergebnis.vonHand = true;
+    if (ergebnis.refrain) ergebnis.refrain.basis = null;
+  }
+
+  // --- Refrain markieren: Anfang wählen, letzten Takt anklicken, die übrigen findet die App ---
+
+  let refrainAb = null; // erster Takt, solange der letzte noch fehlt
+
+  function refrainStand() {
+    const r = ergebnis.refrain || (ergebnis.refrain = { hand: [], nicht: [], basis: null });
+    if (!r.basis) {
+      r.basis = ergebnis.teile;
+      r.hand = ergebnis.teile.filter(function (t) { return t.markiert; });
+    }
+    return r;
+  }
+
+  function refrainKnopf() {
+    const teil = teilVon(gewaehlt);
+    if (refrainAb !== null) refrainAb = null;
+    else if (teil.markiert) {
+      const r = refrainStand();
+      const rest = ergebnis.teile.filter(function (t) { return t.markiert && t !== teil; });
+      r.nicht.push(teil);
+      r.hand = r.hand.filter(function (h) { return h.start !== teil.start; });
+      ergebnis.teile = PG.Liedtext.refrainEinsetzen(r.basis, rest);
+      zeichnen();
+      return;
+    } else refrainAb = gewaehlt;
+    auswahlZeigen();
+  }
+
+  function refrainBis(takt) {
+    if (takt <= refrainAb) { $("musik-gilt").textContent = "Der letzte Takt muss hinter Takt " + (refrainAb + 1) + " liegen."; return; }
+    const neu = { start: refrainAb, laenge: takt - refrainAb + 1 }, r = refrainStand();
+    const daneben = function (x) { return x.start + x.laenge <= neu.start || x.start >= neu.start + neu.laenge; };
+    refrainAb = null;
+    r.nicht = r.nicht.filter(daneben);
+    r.hand = r.hand.filter(daneben);
+    const akkorde = ergebnis.takte.map(function (t) { return t.text; });
+    const weitere = PG.Liedtext.refrainSuchen(akkorde, neu.start, neu.laenge, r.nicht.concat(r.hand));
+    r.hand.push(neu);
+    ergebnis.teile = PG.Liedtext.refrainEinsetzen(r.basis, r.hand.concat(weitere || []));
+    zeichnen();
+    const n = weitere ? weitere.length : 0;
+    $("musik-gilt").textContent = !weitere ? "Die Akkorde sind im ganzen Lied fast gleich. Markiere die anderen Refrains bitte auch."
+      : !n ? "Keinen weiteren Refrain gefunden. Fehlt einer, markiere ihn auch."
+      : n === 1 ? "Noch einen Refrain gefunden, bitte prüfen." : "Noch " + n + " Refrains gefunden, bitte prüfen.";
+  }
+
   function neueArt() { return 1 + Math.max.apply(null, ergebnis.teile.map(function (t) { return t.art; })); }
 
   function teilen() {
@@ -728,14 +786,14 @@ window.PG = window.PG || {};
         { start: t.start + k, laenge: t.laenge - k, art: arten[1], typ: t.typ, vonHand: t.vonHand }
       ];
     });
-    ergebnis.vonHand = true;
+    geschnitten();
     zeichnen();
   }
 
   function verbinden() {
     const teil = teilVon(gewaehlt), i = ergebnis.teile.indexOf(teil), davor = ergebnis.teile[i - 1];
     ergebnis.teile.splice(i - 1, 2, { start: davor.start, laenge: davor.laenge + teil.laenge, art: neueArt(), typ: davor.typ, vonHand: davor.vonHand });
-    ergebnis.vonHand = true;
+    geschnitten();
     zeichnen();
   }
 
@@ -827,6 +885,7 @@ window.PG = window.PG || {};
   $("musik-teile").addEventListener("click", function (e) {
     const b = e.target.closest(".musik-takt");
     if (!b) return;
+    if (refrainAb !== null) { refrainBis(Number(b.dataset.takt)); return; }
     gewaehlt = Number(b.dataset.takt);
     springen(gewaehlt);
     auswahlZeigen();
@@ -852,6 +911,7 @@ window.PG = window.PG || {};
   });
   $("musik-gesang").addEventListener("change", function () { gesang = null; dauerZeigen(); });
   ["musik-text", "musik-melodie"].forEach(function (id) { $(id).addEventListener("change", dauerZeigen); });
+  $("musik-refrain").addEventListener("click", refrainKnopf);
   $("musik-teilen").addEventListener("click", teilen);
   $("musik-verbinden").addEventListener("click", verbinden);
   $("musik-von").addEventListener("click", function () { von = gewaehlt; bis = Math.max(bis, von); zeichnen(); });
