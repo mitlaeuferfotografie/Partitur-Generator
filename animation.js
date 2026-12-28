@@ -855,7 +855,8 @@ window.PG = window.PG || {};
       merken();
       zumSchlag(-stueck.vpt);
     }
-    status(passt ? passt + " Drück Start; bei Bedarf unten feiner stellen." : ZU_WENIG);
+    $("anim-taktweise").hidden = !passt;
+    status(passt ? passt + " Drück Start; bei Bedarf feiner oder taktweise verschieben." : ZU_WENIG);
   }
 
   // Trägt das Getippte in die Angaben zur Musik ein. Liefert die Meldung oder null, wenn es zu wenige Tipper waren.
@@ -865,14 +866,17 @@ window.PG = window.PG || {};
     if (!ergebnis) return null;
     if (a.mitgehoert) {
       const plan = zeitplan(a, stueck.vpt, stueck.auftakt);
-      versetzen(a, verschiebungAusTippen(zeiten, function (k) { return plan.zeit(stueck.auftakt + k * stueck.vpt); }));
+      // Beginnt das Lied sofort, ist Takt 1 beim Tippen schon vorbei. Darum zählt der Takt, der am nächsten liegt.
+      const erster = Math.max(0, Math.round((plan.schlag(zeiten[0]) - stueck.auftakt) / stueck.vpt));
+      versetzen(a, verschiebungAusTippen(zeiten, function (k) { return plan.zeit(stueck.auftakt + (erster + k) * stueck.vpt); }));
       return "Passt: Der Start ist eingestellt.";
     }
     Object.assign(a, ergebnis);
     return "Passt: " + M.schlaegeText(taktart, a.bpm) + " pro Minute.";
   }
   function tippHinweis(a) {
-    return "Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). " + (a.mitgehoert ? "4 Takte reichen, das Tempo ist schon bekannt." : "8 Takte reichen, bei schwankendem Tempo das ganze Lied.");
+    return a.mitgehoert ? "Tippe auf jede „1“ (Leertaste oder große Fläche), egal ab welchem Takt. 4 Takte reichen, das Tempo ist schon bekannt."
+      : "Tippe ab Takt 1 der Partitur auf jede „1“ (Leertaste oder große Fläche). 8 Takte reichen, bei schwankendem Tempo das ganze Lied.";
   }
 
   // Beim Mithören sind Tempo und Taktanfänge genau bekannt, nur die Stille am Anfang des
@@ -888,8 +892,11 @@ window.PG = window.PG || {};
     return (abstaende[Math.floor((n - 1) / 2)] + abstaende[Math.floor(n / 2)]) / 2;
   }
 
+  // Getippt wird auf das, was zu hören ist, und das kommt etwas später aus dem Lautsprecher als die Uhr anzeigt.
+  function tonVerzug() { return klangwerk().ctx.outputLatency || 0; }
+
   function tipp() {
-    tippen.push(uhr(quelle, faktor));
+    tippen.push(uhr(quelle, faktor) - tonVerzug() * faktor);
     $("anim-tippzahl").textContent = tippen.length;
   }
 
@@ -982,7 +989,7 @@ window.PG = window.PG || {};
     if (quelle) quelle.ende();
     quelle = null;
     tippen = null;
-    $("anim-tippfeld").hidden = true;
+    $("anim-tippfeld").hidden = $("anim-taktweise").hidden = true;
     $("anim-tippen").textContent = "Im Takt tippen";
     if (document.fullscreenElement) document.exitFullscreen();
   });
@@ -1027,6 +1034,8 @@ window.PG = window.PG || {};
   });
   $("anim-frueher").addEventListener("click", function () { verschieben(-0.02); });
   $("anim-spaeter").addEventListener("click", function () { verschieben(0.02); });
+  $("anim-takt-frueher").addEventListener("click", function () { verschieben(-stueck.vpt * 60 / anim.bpm); });
+  $("anim-takt-spaeter").addEventListener("click", function () { verschieben(stueck.vpt * 60 / anim.bpm); });
   $("anim-tippen").addEventListener("click", function () { if (tippen) tippenBeenden(); else tippenStarten(); });
   $("anim-tippfeld").addEventListener("pointerdown", function (e) { e.preventDefault(); tipp(); });
   $("anim-aufnahme").addEventListener("click", function () { if (!aufnahme) aufnahmeStarten(); });
@@ -1068,5 +1077,5 @@ window.PG = window.PG || {};
     musik: function () { return musikdatei; },
     dateiQuelle: dateiQuelle, youtubeQuelle: youtubeQuelle, glatteUhr: glatteUhr,
     dateiEintragen: dateiEintragen, videoEintragen: videoEintragen, anpassen: anpassen, versetzen: versetzen,
-    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, tippenUebernehmen: tippenUebernehmen, tippHinweis: tippHinweis, ZU_WENIG: ZU_WENIG, verschiebungAusTippen: verschiebungAusTippen, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
+    zeitplan: zeitplan, tippenAuswerten: tippenAuswerten, tippenUebernehmen: tippenUebernehmen, tippHinweis: tippHinweis, tonVerzug: tonVerzug, ZU_WENIG: ZU_WENIG, verschiebungAusTippen: verschiebungAusTippen, baueStueck: baueStueck, zeichne: zeichne, youtubeId: youtubeId };
 })();

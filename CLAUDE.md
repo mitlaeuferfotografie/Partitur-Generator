@@ -71,6 +71,9 @@
   stellen den Start der Töne zur Aufnahme ein. In der Korrektur beim Heraushören (`ausTippern` in `analyse.js`) geben die Tipper Tempo, Taktlänge
   und „1“ vor, eingerastet wird auf die Einsätze der Musik. Taktart danach ändern behält die getippte Taktlänge. Simuliert mit ungenauen Tippern
   an zwölf Liedern: meist 96 bis 100 % der Taktanfänge richtig, schwächer nur, wo die Aufnahme stockt.
+  Zwei Dinge halten die Tipper genau: Die geglättete Uhr muss beim Tippen in jedem Bild gefragt werden, sonst gleicht sie sich nicht ab, und die
+  Verzögerung des Lautsprechers (`tonVerzug`) wird abgezogen. Ohne beides kamen die Töne bei „Shivers“ 42 bis 47 ms zu spät, danach 4 bis 5 ms.
+  Bei mitgehörten Liedern darf ab jedem Takt getippt werden, es zählt der nächstliegende. Stimmt der Takt nicht, helfen „1 Takt früher/später“.
 - Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
   oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
   wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).
@@ -90,6 +93,11 @@
   Ebenfalls verworfen (28.12.2026, zwölf Lieder mit Noten und zehn Popsongs): Teile bevorzugt auf dem Grundton beginnen lassen, Teile mit gleichen
   Akkorden nach dem Text trennen, Raster nach Gesangspausen schieben. Die ersten beiden halfen nur „Über den Wolken“ (Schnitte 0 auf 48 und 59 %), an den
   neun anderen Popsongs blieb es bei 55 %. Schwach sind Lieder mit derselben Akkordschleife in Strophe und Refrain.
+- Schleifenlieder und Akkorde (`schleife`, `aufSchleife`, `mitAehnlichen` in `analyse.js`, 28.12.2026, Anlass „Shivers“): Kehren mindestens 95 % der
+  Takte nach vier oder acht Takten wieder, rücken die Schnitte an den Anfang der Schleife. Das trifft „Shivers“ und vier von fünfzehn Popsongs, kein
+  Lied mit Noten. Unter 95 % verrutscht das Raster unterwegs, dann schadet es. Akkorde zählen zur Hälfte aus ähnlich klingenden Stellen mit:
+  zwölf Lieder mit Noten 75,3 → 77,0 % (eins schlechter, 84 → 80), „Shivers“ 83 → 93 %, Tempo und Taktart an 168 Stücken unverändert.
+  Ohne Gewinn: leiterfremde Akkorde abwerten (75,3 → 73,7 %), Schleifenlieder nur nach dem Text schneiden.
 - Refrain markieren (`refrainSuchen` und `refrainEinsetzen` in `liedtext.js`, Wunsch vom 28.12.2026): Die Lehrkraft zeigt einen Refrain, die App
   sucht die übrigen nur über die Akkorde, verglichen mit dem Durchschnitt des Liedes. Das geht sofort, auch ohne Text. Mit Text und Markierung:
   richtige Art 93 statt 69 % (sieben Lieder mit Noten), 77 statt 68 % (zehn Popsongs), Schnitte 72 statt 55 und 68 statt 50 %. Sind die Akkorde

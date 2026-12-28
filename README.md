@@ -99,7 +99,7 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   lauter. Eine Markierung läuft in der Partitur mit, ein Klick in die Partitur springt dorthin. Die Klänge werden im Browser berechnet, es gibt keine Aufnahmen
 - **Original mitlaufen lassen:** In der Abspielleiste läuft auf Wunsch die eigene Musikdatei oder das
   YouTube-Video mit. Regler für die Lautstärke, „Töne früher“ und „Töne später“ für den genauen Einsatz,
-  „Im Takt tippen“ stellt den Start nach vier Takten selbst ein.
+  „Im Takt tippen“ stellt den Start nach vier Takten selbst ein, danach lässt er sich auch taktweise verschieben.
   Bei einer unbekannten Datei sucht die App Tempo und Beginn selbst
 - **Melodie-Zeile:** schmale Notenzeile über der Partitur, nur für die Lehrkraft. Auf der
   Tafel fehlt sie immer, im Druck nur auf Wunsch. Sie entsteht aus einer Aufnahme (lokal wird

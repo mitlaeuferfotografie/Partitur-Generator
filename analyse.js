@@ -488,13 +488,68 @@ window.PG = window.PG || {};
 
   const GLEICH = 0.75;
 
-  // Sucht wiederkehrende Teile: immer zuerst den, der am meisten Takte abdeckt.
-  // Was übrig bleibt, kommt nur einmal vor. taktklang: je Takt ein Vektor je Schlag.
-  function gliedern(taktklang) {
-    const n = taktklang.length;
-    const tafel = taktklang.map(function (x) {
+  // Wie ähnlich klingt jeder Takt jedem anderen? taktklang: je Takt ein Vektor je Schlag.
+  function vergleichen(taktklang) {
+    return taktklang.map(function (x) {
       return taktklang.map(function (y) { return x.reduce(function (s, v, q) { return s + aehnlich(v, y[q]); }, 0) / x.length; });
     });
+  }
+
+  // Ähnlichkeit zweier Takte samt ihrer Nachbarn: Ein einzelner Takt kann zufällig passen.
+  function umgebung(tafel, i, j, weite) {
+    let summe = 0, zahl = 0;
+    for (let k = -weite; k <= weite; k++) {
+      if (tafel[i + k] === undefined || tafel[i + k][j + k] === undefined) continue;
+      summe += tafel[i + k][j + k];
+      zahl++;
+    }
+    return zahl > weite ? summe / zahl : 0;
+  }
+
+  // Viele Popsongs laufen ganz über dieselben vier oder acht Takte. Ergebnis: { laenge, beginn } oder null.
+  function schleife(tafel) {
+    for (const laenge of [4, 8]) {
+      const n = tafel.length - laenge;
+      if (n < 2 * laenge) return null;
+      let zahl = 0, beginn = -1;
+      for (let i = 0; i < n; i++) if (umgebung(tafel, i, i + laenge, 1) > 0.6) { zahl++; if (beginn < 0) beginn = i; }
+      if (zahl >= 0.95 * n) return { laenge: laenge, beginn: beginn % laenge };
+    }
+    return null;
+  }
+
+  // In solchen Liedern verraten die Akkorde nicht, wo ein Teil beginnt, wohl aber, wo die Schleife beginnt. Dorthin rücken die Schnitte.
+  function aufSchleife(teile, s, n) {
+    const schnitte = Array.from(new Set(teile.map(function (t) {
+      return t.start ? Math.max(0, s.beginn + Math.round((t.start - s.beginn) / s.laenge) * s.laenge) : 0;
+    }))).filter(function (x) { return x < n; }).sort(function (a, b) { return a - b; });
+    return schnitte.map(function (von, i) {
+      const bis = i + 1 < schnitte.length ? schnitte[i + 1] : n;
+      const anteil = function (t) { return Math.min(bis, t.start + t.laenge) - Math.max(von, t.start); };
+      return { start: von, laenge: bis - von, art: teile.reduce(function (a, b) { return anteil(b) > anteil(a) ? b : a; }).art };
+    });
+  }
+
+  // Klingt eine Stelle samt Umgebung wie andere, zählen deren Akkorde zur Hälfte mit. Das mittelt Gesang und
+  // Geräusche heraus, auch wo die Teile falsch geschnitten sind. punkte: je Schlag 24 Akkordwerte.
+  function mitAehnlichen(punkte, tafel, takt) {
+    return tafel.flatMap(function (_, t) {
+      const andere = tafel.map(function (_, j) { return { takt: j, gewicht: j === t ? 0 : 2 * umgebung(tafel, t, j, 2) - 1 }; })
+        .filter(function (x) { return x.gewicht > 0; }).sort(function (a, b) { return b.gewicht - a.gewicht; }).slice(0, 12);
+      const summe = andere.reduce(function (s, x) { return s + x.gewicht; }, 0), anteil = 0.5 * Math.min(1, summe);
+      return punkte.slice(t * takt, (t + 1) * takt).map(function (hier, q) {
+        if (!summe) return hier;
+        return hier.map(function (x, a) {
+          return (1 - anteil) * x + anteil * andere.reduce(function (s, y) { return s + y.gewicht * punkte[y.takt * takt + q][a]; }, 0) / summe;
+        });
+      });
+    });
+  }
+
+  // Sucht wiederkehrende Teile: immer zuerst den, der am meisten Takte abdeckt.
+  // Was übrig bleibt, kommt nur einmal vor.
+  function gliedern(tafel) {
+    const n = tafel.length;
     const gleich = function (i, j, laenge) {
       let s = 0, schlechtester = 1;
       for (let k = 0; k < laenge; k++) {
@@ -683,7 +738,8 @@ window.PG = window.PG || {};
     const anzahl = zeitTakt.length;
     if (anzahl < 2) throw new Error("Die Aufnahme ist zu kurz.");
     const taktklang = zeitTakt.map(function (_, t) { return einzeln.slice(t * takt, (t + 1) * takt).map(zentriert); });
-    const teile = gliedern(taktklang);
+    const tafel = vergleichen(taktklang), rund = schleife(tafel);
+    const teile = rund ? aufSchleife(gliedern(tafel), rund, anzahl) : gliedern(tafel);
 
     // Was sich wiederholt, wird gemeinsam gehört: Das mittelt Gesang und Geräusche heraus.
     const gemeinsam = einzeln.slice();
@@ -696,7 +752,7 @@ window.PG = window.PG || {};
         });
       }
     });
-    const folge = akkordFolge(gemeinsam, takt);
+    const folge = akkordFolge(mitAehnlichen(gemeinsam, tafel, takt), takt);
 
     const takte = [];
     for (let t = 0; t < anzahl; t++) {

@@ -118,8 +118,8 @@ window.PG = window.PG || {};
   }
   function schleife() {
     bild = requestAnimationFrame(schleife);
-    if (tippen) return;
-    if (quelle && quelle.laeuft()) zeigen();
+    if (tippen) uhr(); // sie gleicht sich nur ab, wenn sie laufend gefragt wird
+    else if (quelle && quelle.laeuft()) zeigen();
     else if (quelle) knoepfe();
   }
 
@@ -151,7 +151,7 @@ window.PG = window.PG || {};
     original = false;
     $("spieler-original").checked = false;
     einrichten();
-    $("spieler-wahl").hidden = true;
+    $("spieler-wahl").hidden = $("spieler-taktweise").hidden = true;
     status("");
     leiste.hidden = true;
     document.body.classList.remove("mit-spieler");
@@ -218,11 +218,12 @@ window.PG = window.PG || {};
     spielen(false);
     if (passt) PG.App.fertig();
     springen(0);
-    status(passt ? passt + " Drück ▶; bei Bedarf mit „Töne früher“ und „Töne später“ feiner stellen." : A.ZU_WENIG);
+    $("spieler-taktweise").hidden = !passt;
+    status(passt ? passt + " Drück ▶; bei Bedarf feiner oder taktweise verschieben." : A.ZU_WENIG);
   }
 
   function tipp() {
-    tippen.push(uhr());
+    tippen.push(uhr() - A.tonVerzug());
     $("spieler-tippzahl").textContent = tippen.length;
   }
 
@@ -325,9 +326,11 @@ window.PG = window.PG || {};
   $("spieler-mischung").addEventListener("input", mischen);
   $("spieler-position").addEventListener("input", function () { schieben = true; springen(Number(this.value)); });
   $("spieler-position").addEventListener("change", function () { schieben = false; this.blur(); });
-  [["spieler-frueher", -0.02], ["spieler-spaeter", 0.02]].forEach(function (x) {
+  // Schritt in Sekunden oder als ganzer Takt
+  [["spieler-frueher", -0.02], ["spieler-spaeter", 0.02], ["spieler-takt-frueher", "-1"], ["spieler-takt-spaeter", "1"]].forEach(function (x) {
     $(x[0]).addEventListener("click", function () {
-      A.versetzen(PG.App.lied().animation, x[1]);
+      const a = PG.App.lied().animation;
+      A.versetzen(a, typeof x[1] === "number" ? x[1] : x[1] * lage().stueck.vpt * 60 / a.bpm);
       PG.App.fertig();
       neueGruppe();
       geplant = uhr();
