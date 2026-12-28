@@ -47,6 +47,7 @@
 - Trennmodell aus Ultimate Vocal Remover: Namensnennung im Dialog behalten (Entscheidung der Lehrkraft vom
   27.12.2026). Eine eindeutige Lizenz des Modells fehlt. Widerspricht UVR, Trennung sofort ausbauen. Vor jedem
   neuen Modell die Lizenz des Modells selbst klären, nicht nur die des Programms oder einer Kopie.
+  `UVR_MDXNET_KARA_2` (Leadstimme vom Chor trennen) brachte an drei Liedern nichts, nicht einbauen.
 - Melodie-Zeile: Die Gewichte in `melodie.js` sind an vier Liedern mit gedruckten Noten geprüft
   (richtige Töne 88, 65, 92 und 69 %, das vierte ist halb gesprochen). Vor Änderungen dort neu messen. Die Noten
   sind geschützt und gehören nicht ins Repo. Silben werden vor der Melodie gesetzt, sie geben ihr den Rhythmus.

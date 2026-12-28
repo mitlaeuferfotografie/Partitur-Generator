@@ -156,8 +156,8 @@ wird nicht ins Repo aufgenommen. Die Aufnahme bleibt auf dem Computer.
 
 Gemessen an fünf Liedern: je nach Lied 71 bis 95 % der Wörter richtig. Die Wörter
 sitzen (an zwei Liedern gemessen) zu rund 90 % höchstens einen Schlag daneben. Dauer: etwa ein
-Drittel der Liedlänge. Text aus der abgetrennten Gesangsstimme war im Vergleich an zwei Liedern nicht besser
-(73 statt 72 % der Wörter); sie dient darum nur als zweiter Versuch.
+Drittel der Liedlänge. Aus der abgetrennten Gesangsstimme stimmten an vier Liedern mit gedrucktem Text mehr Wörter (96, 79, 90 und 86
+statt 93, 76, 84 und 85 %). Ist sie für die Melodie schon da, hört die App darauf, sonst auf die ganze Aufnahme.
 
 ### Melodieerkennung mit dem lokalen Server einrichten
 

@@ -14,7 +14,7 @@ window.PG = window.PG || {};
   let ton = null, woerter = null; // ton: Aufnahme in 22050 Hz, woerter: [{ text, zeit }]
   let von = 0, bis = 0, gewaehlt = 0, bild = 0, aktiv = -1, geklickt = 0, lauf = 0;
 
-  function status(text) { $("musik-status").textContent = text; }
+  function status(text) { if ($("musik-status").textContent !== text) $("musik-status").textContent = text; } // sonst liest die Sprachausgabe es immer wieder vor
 
   // --- Erkennen ----------------------------------------------------------------
 
@@ -310,7 +310,7 @@ window.PG = window.PG || {};
   }
 
   function ladeStand(was, anteil, art, neu) {
-    $("musik-balken").value = anteil;
+    $("musik-balken").value = art === "laden" && !neu ? 0 : anteil; // Gespeichertes ist sofort da
     status(art === "laden" && neu ? "Ich lade das Modell, nur beim ersten Mal … " + Math.round(anteil * 100) + " %" : was);
   }
 
@@ -411,14 +411,14 @@ window.PG = window.PG || {};
   }
 
   // Läuft nach „Weiter“, wenn das Häkchen gesetzt ist, und öffnet danach den nächsten Schritt.
-  // Gemessen an zwei Liedern ist der Text aus der getrennten Stimme nicht besser als aus der ganzen
-  // Aufnahme. Sie ist darum nur der zweite Versuch, wenn sonst kein Gesang zu hören ist.
+  // Aus der getrennten Stimme stimmen mehr Wörter (vier Lieder: 88 statt 85 %). Ist sie für die Melodie
+  // schon da, hört die App darauf, sonst auf die ganze Aufnahme.
   async function textErkennen() {
     const nummer = lauf;
     beschaeftigt(true);
     try {
-      let gefunden = await worteAus(ton);
-      if (nummer === lauf && !gefunden.length && stimme) gefunden = await worteAus(stimme);
+      let gefunden = await worteAus(stimme || ton);
+      if (nummer === lauf && !gefunden.length && stimme) gefunden = await worteAus(ton);
       if (nummer !== lauf) return;
       if (gefunden.length) { woerter = gefunden; dialog.close("ok"); return; }
       status("Ich höre in dieser Aufnahme keinen Gesang. „Weiter“ geht es ohne Text.");
@@ -437,17 +437,29 @@ window.PG = window.PG || {};
     const stuecke = [];
     for (let t = anfang; t < ende - 1; t += SCHRITT) stuecke.push(t);
     const funde = [];
-    let naechstes = 0, fertig = 0;
-    const melden = function () { status("Ich höre auf den Text … " + fertig + " von " + stuecke.length + " Abschnitten"); };
+    let naechstes = 0, fertig = 0, erwartet = textWeg === "browser" ? 10 : 30; // Sekunden je Abschnitt, nach dem ersten gemessen
+    const laufend = new Map();
+    // Ein Abschnitt meldet erst am Ende etwas. Bis dahin rückt der Balken nach der erwarteten Dauer vor.
+    const melden = function () {
+      let stand = fertig;
+      laufend.forEach(function (seit) {
+        const x = (performance.now() - seit) / 1000 / erwartet;
+        stand += x < 1 ? 0.85 * x : 0.97 - 0.12 * Math.exp(1 - x); // dauert es länger, wird er langsamer statt stehen zu bleiben
+      });
+      $("musik-balken").value = Math.max($("musik-balken").value, stand / stuecke.length);
+      status("Ich höre auf den Text … Abschnitt " + Math.min(fertig + 1, stuecke.length) + " von " + stuecke.length);
+    };
     const ohr = textWeg === "browser" ? await PG.Erkenner.text(abbruch.signal, function (anteil, art) {
       if (nummer !== lauf) return;
       if (art === "rechnen") fehlt.text = false;
       ladeStand("Ich starte die Texterkennung …", anteil, art, fehlt.text);
     }) : { hoeren: serverHoeren, schliessen: function () {} };
-    melden();
+    $("musik-balken").value = 0;
+    const uhr = setInterval(function () { if (nummer === lauf) melden(); }, 300);
     async function arbeiter() {
       while (naechstes < stuecke.length && nummer === lauf) {
-        const i = naechstes++, beginn = stuecke[i];
+        const i = naechstes++, beginn = stuecke[i], seit = performance.now();
+        laufend.set(i, seit);
         const daten = await ohr.hoeren(alsRohton(ton, beginn));
         // In der Überlappung gilt bis zur Mitte das frühere, danach das spätere Stück.
         const ab = i ? beginn + (LAENGE - SCHRITT) / 2 : -1;
@@ -455,10 +467,12 @@ window.PG = window.PG || {};
         funde[i] = daten.map(function (w) { return { text: w.text, zeit: beginn + w.start / 1000 }; })
           .filter(function (w) { return w.zeit >= ab && w.zeit < bisZeit; });
         fertig++;
-        if (nummer === lauf) { $("musik-balken").value = fertig / stuecke.length; melden(); }
+        laufend.delete(i);
+        erwartet = (performance.now() - seit) / 1000;
+        if (nummer === lauf) melden();
       }
     }
-    try { await Promise.all(textWeg === "browser" ? [arbeiter()] : [arbeiter(), arbeiter(), arbeiter()]); } finally { ohr.schliessen(); }
+    try { await Promise.all(textWeg === "browser" ? [arbeiter()] : [arbeiter(), arbeiter(), arbeiter()]); } finally { clearInterval(uhr); ohr.schliessen(); }
     return schreibung(saeubern(funde.flat()), liedtitel());
   }
   async function serverHoeren(roh) {
