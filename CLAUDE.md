@@ -70,9 +70,11 @@
 - Strophe, Refrain und Schnitte (`gliedern` in `liedtext.js`, 28.12.2026): `analyse.js` schneidet, wo sich Akkorde wiederholen, das ist oft
   nicht der Beginn des Refrains. Darum schneidet `gliedern` dort nach, wo die Wiederkehr des Textes springt, benennt (wiederholter Text =
   Refrain) und legt gleich benannte Nachbarn zusammen. Gemessen an zwölf Liedern mit Noten (Gehörtes aus der getrennten Stimme) und elf davon
-  (ganze Aufnahme): Schnitte auf einen Takt genau (F-Maß) 50 statt 41 und 50 statt 37 %, Teile je Lied 7,7 statt 11,5 (richtig 7,4), Takte
+  (ganze Aufnahme): Schnitte auf einen Takt genau (F-Maß) 52 statt 41 und 50 statt 37 %, Teile je Lied 7,8 statt 11,5 (richtig 7,4), Takte
   in der richtigen Art 73 und 78 % (ohne Text 42 und 45 %). Hat die Lehrkraft geschnitten, verbunden oder benannt, bleiben die Schnitte.
-  Die Popsongs (69 statt 37 % richtige Art) sind mit der alten Fassung gemessen, ohne Nachschneiden und auf Deutsch gehört.
+  Acht Popsongs über YouTube: richtige Art 79 % (ohne Text 40), Schnitte 62 statt 52, Teile 11,5 statt 14,8 (richtig 8,9). Die drei
+  englischen darunter liegen bei 85 % richtiger Art, auf Deutsch gehört waren es 62. Einzelne Teile zählen beim Ersatz für die Schwelle
+  nicht mit, sonst verdrängt ein kurzer Schluss den Refrain.
   Ohne Gewinn getestet: Teile ganz neu nach dem Text schneiden, mehrfach nachschneiden, niedrigere oder nur relative Schwelle,
   Teile bis drei Takte immer an den Nachbarn hängen. Vor Änderungen mit beiden Arten zu hören messen.
 - Sprache des Liedtextes (`liedsprache` in `musik.js`, Wunsch vom 28.12.2026): Drei Stellen im Lied werden ohne Vorgabe gehört, danach gilt

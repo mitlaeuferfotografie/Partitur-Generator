@@ -231,10 +231,13 @@ window.PG = window.PG || {};
       return hier >= t.laenge / 2;
     });
     const mittel = function (g) { return g && g.zahl >= 8 ? g.summe / g.zahl : 0; };
-    const liste = Array.from(gruppen.values()).filter(function (g) { return g.zahl >= 8; }).sort(function (a, b) { return mittel(b) - mittel(a); });
-    // Bei vielen Hörfehlern erreicht kein Teil die Schwelle. Dann zählt, ob sich einer klar abhebt.
-    const ersatz = liste.length > 1 && liste[0].oft > 1 && mittel(liste[0]) <= 0.75 && mittel(liste[0]) >= 0.55 &&
-      mittel(liste[0]) >= 1.5 * mittel(liste[1]) ? liste[0] : null;
+    // Bei vielen Hörfehlern erreicht kein Teil die Schwelle. Dann zählt, ob sich ein mehrfacher klar abhebt.
+    const alle = Array.from(gruppen.values()), klar = alle.some(function (g) { return mittel(g) > 0.75; });
+    // Einzelne Teile, etwa ein kurzer Schluss, zählen beim Vergleich nur, wenn sonst nichts wiederkehrt.
+    const nachWert = alle.filter(function (g) { return g.zahl >= 8; }).sort(function (a, b) { return mittel(b) - mittel(a); });
+    const mehrfach = nachWert.filter(function (g) { return g.oft > 1; }), erster = mehrfach[0];
+    const zweiter = mehrfach[1] || nachWert.find(function (g) { return g !== erster; });
+    const ersatz = !klar && erster && zweiter && mittel(erster) >= 0.55 && mittel(erster) >= 1.5 * mittel(zweiter) ? erster : null;
     const refrain = function (t) { return gruppe(t) === ersatz || !ersatz && mittel(gruppe(t)) > 0.75; };
     const nurRefrain = !teile.some(function (t, i) { return gesungen[i] && !refrain(t); });
     const typen = teile.map(function (t, i) {
