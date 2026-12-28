@@ -46,8 +46,18 @@ window.PG = window.PG || {};
     return beste;
   }
 
-  function tonartVon(lied) {
-    if (lied.tonart !== null && lied.tonart !== undefined) return lied.tonart;
+  // Verwandte Tonarten liegen oft fast gleichauf, und manche Lieder wechseln die Tonart. An 22 Liedern gemessen
+  // war die gedruckte Tonart 13-mal die beste, aber 21-mal unter den besten vier. Die nächsten drei stehen darum im Menü oben.
+  function weitereTonarten(lied) {
+    const folge = akkordfolge(lied);
+    if (!folge.length) return [];
+    const beste = tonartVon(Object.assign({}, lied, { tonart: null }));
+    return TONARTEN.map(function (_, t) { return { t: t, p: passung(folge, t) }; })
+      .filter(function (x) { return x.t !== beste; })
+      .sort(function (a, b) { return b.p - a.p; }).slice(0, 3).map(function (x) { return x.t; });
+  }
+
+  function akkordfolge(lied) {
     const M = PG.Model, folge = [];
     M.zeitachse(lied).forEach(function (e) {
       gespeichert(lied, e.baustein).concat(null).forEach(function (a, i, alle) {
@@ -57,6 +67,12 @@ window.PG = window.PG || {};
         else folge.push({ grund: a.grund, art: artVon(a), gewicht: 1 });
       });
     });
+    return folge;
+  }
+
+  function tonartVon(lied) {
+    if (lied.tonart !== null && lied.tonart !== undefined) return lied.tonart;
+    const M = PG.Model, folge = akkordfolge(lied);
     if (folge.length) return tonartAus(folge);
     const melodie = quelleVon(lied);
     if (melodie) return tonartDerMelodie(lied, melodie);
@@ -498,5 +514,5 @@ window.PG = window.PG || {};
     M.syncZellen(lied);
   }
 
-  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, melodieVon, quelleVon, altesRichten, vorschlag, alsZeilen, rolleVon, legende, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
+  PG.Harmonie = { TONARTEN, ROLLEN, artVon, passung, tonartAus, tonartVon, weitereTonarten, melodieVon, quelleVon, altesRichten, vorschlag, alsZeilen, rolleVon, legende, tonname, akkordGrund, alsTakte, ausTakten, akkordeVon, alsText, leseText, stimmenSetzen };
 })();

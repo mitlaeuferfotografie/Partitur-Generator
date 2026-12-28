@@ -182,11 +182,28 @@
     return z;
   }
 
+  // Oben, was die App hört und was fast genauso gut passt, darunter alle übrigen Tonarten
+  function tonartenZeigen() {
+    const H = PG.Harmonie, weitere = H.weitereTonarten(lied);
+    const eintrag = function (t) { return new Option(H.TONARTEN[t], t); };
+    const gruppe = function (name, toene) {
+      const g = el("optgroup");
+      g.label = name;
+      g.append.apply(g, toene.map(eintrag));
+      return g;
+    };
+    const uebrige = H.TONARTEN.map(function (_, t) { return t; }).filter(function (t) { return !weitere.includes(t); });
+    $("lied-tonart").replaceChildren(
+      new Option("automatisch (" + H.TONARTEN[H.tonartVon(Object.assign({}, lied, { tonart: null }))] + ")", ""),
+      ...(weitere.length ? [gruppe("Passt auch", weitere), gruppe("Alle anderen", uebrige)] : uebrige.map(eintrag))
+    );
+  }
+
   function renderEditor() {
     $("lied-titel").value = lied.titel;
     $("lied-taktart").value = lied.taktart;
     $("lied-zeile").value = lied.takteProZeile;
-    $("lied-tonart").options[0].text = "automatisch (" + PG.Harmonie.TONARTEN[PG.Harmonie.tonartVon(Object.assign({}, lied, { tonart: null }))] + ")";
+    tonartenZeigen();
     $("lied-tonart").value = lied.tonart === null ? "" : lied.tonart;
     $("lied-ansicht").value = lied.ansicht;
     $("lied-tonname").checked = lied.tonnameAnzeigen;
@@ -329,8 +346,6 @@
   $("lied-titel").addEventListener("input", function () { lied.titel = this.value; zeigen(); });
   $("lied-titel").addEventListener("change", fertig);
   $("lied-taktart").addEventListener("change", function () { M.taktartSetzen(lied, this.value); fertig(); });
-  $("lied-tonart").add(new Option("automatisch", ""));
-  PG.Harmonie.TONARTEN.forEach(function (name, i) { $("lied-tonart").add(new Option(name, i)); });
   $("lied-tonart").addEventListener("change", function () { lied.tonart = this.value === "" ? null : Number(this.value); fertig(); });
   $("lied-auftakt").addEventListener("change", function () { M.auftaktSetzen(lied, Number(this.value)); fertig(); });
   $("lied-auftakt-text").addEventListener("change", function () { M.textSetzen(lied.auftaktBaustein, 0, this.value); fertig(); });

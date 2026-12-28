@@ -61,6 +61,9 @@
   Liedern mit Noten und ihren Hälften gemessen: drei Lieder deutlich besser, neun unverändert). Vor Änderungen neu messen.
   Ohne Gewinn getestet: ersten Akkord oder Phrasenanfänge für die Tonart werten (hängt an der Einstellung), Dur und Moll
   an die Tonart angleichen (hilft Rock, verdirbt Lieder mit Zwischendominanten).
+- Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
+  oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
+  wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).
