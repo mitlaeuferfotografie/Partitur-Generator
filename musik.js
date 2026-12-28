@@ -509,7 +509,7 @@ window.PG = window.PG || {};
   // Entfernt Regieangaben wie [Musik] und doppelt gehörte Wörter an den Nahtstellen.
   function saeubern(liste) {
     let klammer = false;
-    return liste.filter(function (w) {
+    return ohneSchleifen(liste.filter(function (w) {
       if (/[[(*♪]/.test(w.text)) klammer = true;
       const raus = klammer || !/[a-zäöüß]/i.test(w.text);
       if (/[\])*♪]/.test(w.text)) klammer = false;
@@ -517,7 +517,25 @@ window.PG = window.PG || {};
     }).filter(function (w, i, alle) {
       const davor = alle[i - 1];
       return !davor || w.zeit - davor.zeit > 0.15 || w.text.toLowerCase() !== davor.text.toLowerCase();
-    });
+    }));
+  }
+
+  // Manchmal hängt die Erkennung fest und schreibt dieselben Wörter dutzendfach. Ab fünf gleichen Folgen
+  // hintereinander (ein einzelnes Wort: ab sieben, „la la la“ ist erlaubt) bleiben zwei stehen.
+  function ohneSchleifen(liste) {
+    const worte = liste.map(function (w) { return w.text.toLowerCase().replace(/[^a-zäöüß]/g, ""); }), bleibt = [];
+    for (let i = 0; i < liste.length;) {
+      let laenge = 1, mal = 1;
+      for (let l = 1; l <= 12; l++) {
+        let n = l;
+        while (i + n < worte.length && worte[i + n] === worte[i + n - l]) n++;
+        const folgen = Math.floor(n / l);
+        if (folgen >= (l === 1 ? 7 : 5) && l * folgen > laenge * mal) { laenge = l; mal = folgen; }
+      }
+      bleibt.push.apply(bleibt, liste.slice(i, i + laenge * Math.min(mal, 2)));
+      i += laenge * mal;
+    }
+    return bleibt;
   }
 
   // Der eingefügte Text ist genauer als der gehörte und zeigt auch, wie viele Töne gesungen werden.

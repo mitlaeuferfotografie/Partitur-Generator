@@ -298,7 +298,11 @@ window.PG = window.PG || {};
   function schlagRaster(env) {
     const bpm = festesTempo(env);
     if (bpm) return festesRaster(env, bpm);
-    const kette = schlaegeFinden(env, tempoSchaetzen(env));
+    return freiesRaster(env, tempoSchaetzen(env));
+  }
+
+  function freiesRaster(env, bpm) {
+    const kette = schlaegeFinden(env, bpm);
     if (kette.length < 8) throw new Error("In dieser Datei ist kein Takt zu erkennen.");
     const abstaende = kette.slice(1).map(function (t, i) { return t - kette[i]; }).sort(function (a, b) { return a - b; });
     return { fest: false, zeiten: glaetten(kette), schlag: abstaende[Math.floor(abstaende.length / 2)] };
@@ -524,15 +528,20 @@ window.PG = window.PG || {};
   // optionen: { tempoFaktor: 0.5|1|2, taktart: 0 (automatisch)|2|3|4, versatz: Schläge }
   function auswerten(m, optionen) {
     if (!m.raster) {
+      // Das Messfenster reicht in die Zukunft, Einsätze erscheinen darum 7 ms zu früh.
+      const messen = function (raster) { raster.zeiten = raster.zeiten.map(function (t) { return t + 0.007; }); return raster; };
       const setzen = function (raster) {
         m.raster = raster;
         raster.staerke = raster.zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; });
       };
-      const raster = schlagRaster(m.einsatz);
-      // Das Messfenster reicht in die Zukunft, Einsätze erscheinen darum 7 ms zu früh.
-      raster.zeiten = raster.zeiten.map(function (t) { return t + 0.007; });
+      const raster = messen(schlagRaster(m.einsatz));
       setzen(raster);
-      if (halbSoSchnell(taktweise(m, {}))) setzen(tempoAendern(m.raster, 2));
+      const e = taktweise(m, {});
+      if (halbSoSchnell(e)) setzen(tempoAendern(m.raster, 2));
+      else if (!raster.fest && e.bpm * 1.5 < 200) {
+        setzen(messen(freiesRaster(m.einsatz, e.bpm * 1.5)));
+        if (taktKlarheit(taktweise(m, {})) < taktKlarheit(e) + 0.04) setzen(raster);
+      }
     }
     return taktweise(m, optionen);
   }
@@ -546,6 +555,21 @@ window.PG = window.PG || {};
       return a[0] === a[1] && a[1] !== a[2] && a[2] === a[3];
     });
     return doppelt.length >= e.takte.length * 0.9;
+  }
+
+  // Wechselt der Klang über den Taktstrich stärker als im Takt? Etwa 0 heißt: Die Taktstriche liegen irgendwo.
+  // So fällt auf, wenn punktierte Viertel als Schlag gehört wurden und das Tempo nur zwei Drittel beträgt.
+  // Gemessen an zwölf Liedern und ihren Hälften: falsch 0 bis 0,17, mit 1,5-fachem Tempo dort immer mindestens
+  // 0,08 mehr, bei richtig gehörten mindestens 0,1 weniger.
+  function taktKlarheit(e) {
+    const summe = [0, 0], anzahl = [0, 0], laenge = function (v) { return Math.sqrt(aehnlich(v, v)) || 1; };
+    e.schlagklang.forEach(function (v, i, alle) {
+      if (!i) return;
+      const strich = i % e.taktart ? 0 : 1;
+      summe[strich] += aehnlich(v, alle[i - 1]) / laenge(v) / laenge(alle[i - 1]);
+      anzahl[strich]++;
+    });
+    return summe[0] / anzahl[0] - summe[1] / anzahl[1];
   }
 
   function taktweise(m, optionen) {

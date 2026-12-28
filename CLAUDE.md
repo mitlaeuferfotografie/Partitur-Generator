@@ -57,6 +57,10 @@
 - Klingt eine Melodie ganz falsch, zuerst das Tempo prüfen: Bei halbem Tempo fallen Achtel durchs Raster.
   `halbSoSchnell` in `analyse.js` verdoppelt es nur, wenn fast jeder Takt in der Mitte den Akkord wechselt
   (geprüft an elf Liedern, eins davon betroffen).
+- Zwei Drittel des Tempos (punktierte Viertel als Schlag) erkennt `taktKlarheit` in `analyse.js` (28.12.2026, an zwölf
+  Liedern mit Noten und ihren Hälften gemessen: drei Lieder deutlich besser, neun unverändert). Vor Änderungen neu messen.
+  Ohne Gewinn getestet: ersten Akkord oder Phrasenanfänge für die Tonart werten (hängt an der Einstellung), Dur und Moll
+  an die Tonart angleichen (hilft Rock, verdirbt Lieder mit Zwischendominanten).
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).
