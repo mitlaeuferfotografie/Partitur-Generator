@@ -10,11 +10,13 @@
 <body>
 
 <header class="kopf">
-  <h1>📋 Partitur-Generator</h1>
+  <h1><button type="button" id="btn-start" title="Zur Startseite">📋 Partitur-Generator</button></h1>
   <nav id="hauptmenue" aria-label="Datei und Anzeige">
     <details class="menue">
       <summary class="knopf">Datei ▾</summary>
       <div class="menue-liste">
+        <button type="button" id="btn-startseite">Startseite</button>
+        <hr>
         <strong>Neues Lied</strong>
         <button type="button" id="btn-musik">Aus Musikdatei</button>
         <button type="button" id="btn-mithoeren">Mithören (z. B. YouTube)</button>
@@ -125,6 +127,7 @@
       </details>
       <h2>Womit möchtest du anfangen?</h2>
       <div class="startkarten">
+        <button type="button" id="start-weiter" class="startkarte-breit" hidden><strong></strong><span>Ein neues Lied ersetzt diese Partitur. Willst du sie behalten, öffne sie hier und speichere sie unter „Datei“.</span></button>
         <button type="button" id="start-import"><strong>Liedtext einfügen</strong><span>Mit Akkorden entsteht die Boomwhacker-Stimme automatisch.</span></button>
         <button type="button" id="start-musik"><strong>Aus Musikdatei erkennen</strong><span>Tempo, Takte und Akkorde werden aus der Aufnahme herausgehört.</span></button>
         <button type="button" id="start-mithoeren"><strong>Mithören</strong><span>Ein Lied läuft in einem anderen Tab, zum Beispiel auf YouTube, und die App hört zu.</span></button>

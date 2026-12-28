@@ -61,6 +61,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--rand);
 }
 .kopf h1 { margin: 0; font-size: 18px; font-weight: 650; white-space: nowrap; }
+.kopf h1 button { padding: 6px 4px; margin: 0 -4px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .kopf nav { flex: 1; display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Aufklappmenü */
@@ -142,6 +143,7 @@ main { flex: 1; min-width: 0; padding: 12px 16px; }
   display: flex; flex-direction: column; gap: 4px; padding: 20px; text-align: left;
   border: 1px solid var(--rand); border-radius: 10px; background: #fff; cursor: pointer;
 }
+.startkarten .startkarte-breit { grid-column: 1 / -1; border: 2px solid var(--akzent); }
 .startkarten button:hover { border-color: var(--akzent); }
 .startkarten button:disabled { background: transparent; border-style: dashed; cursor: default; opacity: 1; }
 .startkarten button:disabled:hover { border-color: var(--rand); }
@@ -414,6 +416,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .arbeitsflaeche { display: block; }
   #editor { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--rand); }
   .kopf, .werkzeuge { position: static; }
+  .kopf nav { flex-basis: 100%; }
   .import-spalten, .startkarten, .druck-spalten { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

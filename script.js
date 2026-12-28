@@ -9,6 +9,7 @@
   let lied = M.autosaveLaden() || M.neuesLied();
   const GERICHTET = "In diesem Lied steckten noch falsche Akkorde aus einer früheren Version. Sie sind jetzt neu aus der Melodie bestimmt.";
   let bearbeiten = false;
+  let daheim = false; // Startseite aufgerufen, obwohl schon ein Lied da ist
   const partitur = $("partitur");
 
   // Vorlieben gelten für dieses Gerät, nicht für das Lied.
@@ -33,8 +34,10 @@
   // Zeigt eine Änderung an, ohne sie schon in den Verlauf zu schreiben (z. B. beim Tippen).
   function zeigen() {
     fassung += 1;
-    const leer = !lied.bausteine.length;
+    const leer = daheim || !lied.bausteine.length;
     $("start").hidden = !leer;
+    $("start-weiter").hidden = !daheim;
+    if (daheim) $("start-weiter").firstChild.textContent = "Weiter mit " + (lied.titel ? "„" + lied.titel + "“" : "deiner Partitur");
     $("hauptmenue").hidden = leer && !bearbeiten; // die Startseite zeigt alle Wege als Karten
     $("werkzeuge").hidden = leer || !bearbeiten;
     $("editor").hidden = !bearbeiten || (spalteZu && !leer);
@@ -64,6 +67,7 @@
 
   function verlauf(von, nach) {
     if (!von.length) return;
+    daheim = false;
     nach.push(stand);
     stand = von.pop();
     lied = JSON.parse(stand);
@@ -74,6 +78,7 @@
   // Ohne Töne gibt es noch nichts zu spielen, dann geht es gleich mit dem Bearbeiten weiter.
   function ersetzen(neuesLied, text, zurueck) {
     PG.Spieler.schliessen();
+    daheim = false;
     lied = neuesLied;
 
     const gefuellt = lied.bausteine.some(function (b) {
@@ -439,6 +444,19 @@
   });
 
   // --- Datei und Start ------------------------------------------------------------------
+
+  // Das Lied bleibt dabei, wie es ist, und liegt auf der Startseite als erste Karte bereit.
+  function startseite(an) {
+    if (an && !lied.bausteine.length) { window.scrollTo(0, 0); return; }
+    PG.Spieler.schliessen();
+    $("meldung").hidden = true; // ihr „Rückgängig“ gehört zur Partitur
+    daheim = an;
+    modus(false);
+    if (!an) PG.Render.passeTextAn(partitur); // das Fenster kann inzwischen anders groß sein
+    window.scrollTo(0, 0);
+  }
+  ["btn-start", "btn-startseite"].forEach(function (id) { $(id).addEventListener("click", function () { startseite(true); }); });
+  $("start-weiter").addEventListener("click", function () { startseite(false); });
 
   function beispiel() {
     const ersetzt = lied.bausteine.length > 0;
@@ -1245,7 +1263,7 @@
     clearTimeout(groesseUhr);
     groesseUhr = setTimeout(function () {
       if (inTafel()) seitenBauen();
-      else if (lied.bausteine.length) PG.Render.passeTextAn(partitur);
+      else if (lied.bausteine.length && !daheim) PG.Render.passeTextAn(partitur);
     }, 100);
   });
 

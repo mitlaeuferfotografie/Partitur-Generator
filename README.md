@@ -18,6 +18,7 @@ Fachlicher Hintergrund und Entscheidungen stehen in
 
 Zu sehen ist nur die Partitur mit sechs Knöpfen: links „Datei“ (neues Lied, Öffnen,
 Speichern) und „Bearbeiten“, rechts „Abspielen“, „Mitspielen“, „Drucken“ und „Tafel“.
+Ein Klick auf den Namen der App oben links führt zur Startseite, die Partitur bleibt dort als erste Karte bereit.
 Ändern lässt sich etwas erst nach „Bearbeiten“. Dann erscheinen Rückgängig, Töne,
 Radierer und die Seitenspalte mit Stimmen, Abschnitten und Einstellungen.
 
