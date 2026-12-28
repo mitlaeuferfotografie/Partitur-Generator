@@ -372,6 +372,18 @@
     M.ablaufHinzufuegen(lied, M.bausteinHinzufuegen(lied, $("neu-typ").value, laenge).id);
     fertig();
   });
+  $("btn-text-verteilen").addEventListener("click", function () {
+    const text = $("ganzer-text-feld").value;
+    if (!lied.ablauf.length) { melden("Leg zuerst einen Abschnitt an, dann hat der Text einen Platz."); return; }
+    const r = PG.Liedtext.einsetzen(lied, text);
+    if (!r) { melden("Füge zuerst den Liedtext ein."); return; }
+    $("ganzer-text-feld").value = "";
+    $("ganzer-text").open = false;
+    fertig();
+    const n = r.fehlt.absaetze;
+    melden((r.genau ? "Text eingesetzt." : "Text nach Länge verteilt, bitte prüfen.") +
+      (n ? " " + (n === 1 ? "Ein Absatz fand" : n + " Absätze fanden") + " keinen Platz." : r.fehlt.anteil > 0.1 ? " Einige Wörter fanden keinen Platz." : ""), true);
+  });
   $("btn-zurueck").addEventListener("click", function () { verlauf(undo, redo); });
   $("btn-vor").addEventListener("click", function () { verlauf(redo, undo); });
 

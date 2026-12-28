@@ -53,6 +53,12 @@
     </details>
     <details name="bearbeiten">
       <summary>Abschnitte und Text</summary>
+      <details class="mehr" id="ganzer-text">
+        <summary>Ganzen Liedtext einfügen</summary>
+        <textarea id="ganzer-text-feld" rows="8" spellcheck="false" aria-label="Ganzer Liedtext" placeholder="[Strophe]&#10;Text der ersten Strophe&#10;&#10;[Refrain]&#10;Text des Refrains"></textarea>
+        <small>Ein Absatz je Teil. Steht „Refrain“ darüber, genügt er einmal. Der bisherige Text wird ersetzt.</small>
+        <button type="button" id="btn-text-verteilen" class="knopf knopf-klein">Text verteilen</button>
+      </details>
       <div id="bausteine-liste"></div>
       <div class="feldreihe neuer-baustein">
         <label class="feld">Neuer Abschnitt <select id="neu-typ"></select></label>

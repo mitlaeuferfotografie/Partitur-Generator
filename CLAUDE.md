@@ -64,6 +64,9 @@
 - Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
   oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
   wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).
+- Ganzen Liedtext einfügen (`PG.Liedtext.einsetzen`, Wunsch vom 28.12.2026): Steht schon gehörter Text in der Partitur, behält der
+  neue seine Plätze (an acht Liedern 63 bis 100 % der Wörter im richtigen Abschnitt, im Mittel 88). Ohne gehörten Text zählen nur
+  Art und Länge der Abschnitte. Das stimmt bei richtigen Abschnitten, bei herausgehörten nur etwa zur Hälfte, darum die Meldung „bitte prüfen“.
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
   etwas Neues aus dem Lied, muss es auch in `inhaltVon` stehen, sonst bleibt die alte Zeile sichtbar. Jede
   Änderung am Lied muss über `zeigen()` laufen, daran hängt auch das Abspielen (`PG.App.stand`).

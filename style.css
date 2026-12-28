@@ -81,6 +81,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Seltener Gebrauchtes, zugeklappt */
 .mehr { margin-bottom: 12px; }
 .mehr summary { padding: 8px 0; cursor: pointer; font-weight: 600; font-size: 14px; }
+#ganzer-text small { display: block; margin: 6px 0 10px; }
 
 .arbeitsflaeche { display: flex; align-items: flex-start; }
 #editor {
