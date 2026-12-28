@@ -77,6 +77,9 @@
   nicht mit, sonst verdrängt ein kurzer Schluss den Refrain.
   Ohne Gewinn getestet: Teile ganz neu nach dem Text schneiden, mehrfach nachschneiden, niedrigere oder nur relative Schwelle,
   Teile bis drei Takte immer an den Nachbarn hängen. Vor Änderungen mit beiden Arten zu hören messen.
+  Ebenfalls verworfen (28.12.2026, zwölf Lieder mit Noten und zehn Popsongs): Teile bevorzugt auf dem Grundton beginnen lassen, Teile mit gleichen
+  Akkorden nach dem Text trennen, Raster nach Gesangspausen schieben. Die ersten beiden halfen nur „Über den Wolken“ (Schnitte 0 auf 48 und 59 %), an den
+  neun anderen Popsongs blieb es bei 55 %. Schwach sind Lieder mit derselben Akkordschleife in Strophe und Refrain.
 - Sprache des Liedtextes (`liedsprache` in `musik.js`, Wunsch vom 28.12.2026): Drei Stellen im Lied werden ohne Vorgabe gehört, danach gilt
   eine Sprache fürs ganze Lied, im Zweifel Deutsch. Der Server liest sie aus dem Protokoll von ffmpeg, der Browser fragt das Modell nach dem
   Sprachzeichen (`spracheHoeren`), die Bibliothek nähme sonst Englisch an. Kostet im Browser fast keine Zeit, am Server je Probe etwa die Hälfte mehr.
