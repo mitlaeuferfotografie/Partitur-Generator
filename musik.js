@@ -10,7 +10,7 @@ window.PG = window.PG || {};
   const dialog = $("dialog-musik");
 
   let datei = null, name = "", klangbild = null, audio = null, optionen = null;
-  let ergebnis = null; // { bpm, taktart, takte: [{zeit, text}], teile: [{start, laenge, art, typ}], ende }
+  let ergebnis = null; // { bpm, taktart, takte: [{zeit, text, oder: [text, text] oder null}], teile: [{start, laenge, art, typ}], ende }
   let ton = null, woerter = null; // ton: Aufnahme in 22050 Hz, woerter: [{ text, zeit }]
   let von = 0, bis = 0, gewaehlt = 0, bild = 0, aktiv = -1, geklickt = 0, lauf = 0;
 
@@ -230,7 +230,9 @@ window.PG = window.PG || {};
     const tonart = A.tonart(e.takte);
     ergebnis = {
       bpm: e.bpm, taktart: e.taktart, teile: e.teile, ende: e.ende,
-      takte: e.takte.map(function (t) { return { zeit: t.zeit, text: A.taktText(t.akkorde, tonart) }; })
+      takte: e.takte.map(function (t) {
+        return { zeit: t.zeit, text: A.taktText(t.akkorde, tonart), oder: t.oder && t.oder.map(function (a) { return A.taktText(a, tonart); }) };
+      })
     };
     typenVorschlagen(ergebnis.teile);
     von = 0;
@@ -612,6 +614,8 @@ window.PG = window.PG || {};
     status((datei ? name : "Mitgehört (" + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
     $("musik-ok").disabled = false;
     dauerZeigen();
+    const unsicher = ergebnis.takte.filter(function (t, i) { return t.oder && i >= von && i <= bis; }).length;
+    $("musik-unsicher").textContent = unsicher ? "(" + (unsicher === 1 ? "1 Takt" : unsicher + " Takte") + " mit ? prüfen)" : "";
     aktiv = -1;
     auswahlZeigen();
   }
@@ -621,7 +625,8 @@ window.PG = window.PG || {};
     b.type = "button";
     b.dataset.takt = i;
     b.classList.toggle("aus", i < von || i > bis);
-    b.setAttribute("aria-label", "Takt " + (i + 1) + ": " + ergebnis.takte[i].text);
+    b.classList.toggle("unsicher", !!ergebnis.takte[i].oder);
+    b.setAttribute("aria-label", "Takt " + (i + 1) + ": " + ergebnis.takte[i].text + (ergebnis.takte[i].oder ? ", unsicher" : ""));
     b.appendChild(el("small", null, String(i + 1)));
     ergebnis.takte[i].text.split(" ").forEach(function (name) {
       const s = el("span", null, name);
@@ -645,6 +650,12 @@ window.PG = window.PG || {};
     $("musik-akkorde").value = ergebnis.takte[gewaehlt].text;
     const teil = teilVon(gewaehlt), n = gleiche(teil).length;
     $("musik-gilt").textContent = n > 1 ? "Änderungen gelten für alle " + n + " gleichen Teile." : "";
+    const oder = refrainAb === null && ergebnis.takte[gewaehlt].oder;
+    $("musik-zweifel").hidden = !oder;
+    if (oder) ["musik-oder-1", "musik-oder-2"].forEach(function (id, i) {
+      $(id).textContent = oder[i];
+      $(id).hidden = i > 0 && oder[i] === oder[0];
+    });
     if (refrainAb !== null) $("musik-gilt").textContent = "Klick jetzt auf den letzten Takt des Refrains.";
     $("musik-refrain").textContent = refrainAb !== null ? "Abbrechen" : teil.markiert ? "Kein Refrain" : "Refrain beginnt hier";
     ["musik-teilen", "musik-verbinden", "musik-von", "musik-bis"].forEach(function (id) { $(id).hidden = refrainAb !== null; });
@@ -792,8 +803,13 @@ window.PG = window.PG || {};
       status("„" + $("musik-akkorde").value + "“ kenne ich nicht als Akkord. Beispiele: C, Am, F#m, Bb, H.");
       return;
     }
+    taktSetzen(namen.join(" ") || "N.C.");
+  }
+
+  // Gilt auch für die gleichen Teile. Was die Lehrkraft gesetzt oder bestätigt hat, ist nicht mehr unsicher.
+  function taktSetzen(text) {
     const teil = teilVon(gewaehlt), k = gewaehlt - teil.start;
-    gleiche(teil).forEach(function (t) { ergebnis.takte[t.start + k].text = namen.join(" ") || "N.C."; });
+    gleiche(teil).forEach(function (t) { Object.assign(ergebnis.takte[t.start + k], { text: text, oder: null }); });
     zeichnen();
   }
 
@@ -976,6 +992,8 @@ window.PG = window.PG || {};
     auswahlZeigen();
   });
   $("musik-akkorde").addEventListener("change", akkordeSetzen);
+  ["musik-oder-1", "musik-oder-2"].forEach(function (id) { $(id).addEventListener("click", function () { taktSetzen(this.textContent); }); });
+  $("musik-stimmt").addEventListener("click", function () { taktSetzen(ergebnis.takte[gewaehlt].text); });
   $("musik-akkorde").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); this.blur(); }
   });

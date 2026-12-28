@@ -109,6 +109,20 @@
 
     <section id="start" hidden>
       <p class="starthinweis"><strong>Deine Starthilfe für Mitspiel-Partituren</strong>Die App nimmt dir viel Arbeit ab, liefert aber keine fertigen Partituren. Was sie aus einem Lied heraushört, ist eine Rohfassung: Akkorde, Takte und Text können Fehler enthalten. Plane etwas Zeit ein, um alles anzuhören und nachzubessern, bevor du damit in den Unterricht gehst.</p>
+      <details class="mehr technik">
+        <summary>Für Neugierige: So funktioniert die App</summary>
+        <dl>
+          <dt>Alles auf deinem Gerät</dt><dd>Die App rechnet im Browser. Deine Musik und deine Partituren werden nicht hochgeladen, die letzte Partitur merkt sich der Browser. Verbindungen nach außen gibt es nur, wenn du ein YouTube-Video lädst, Akkorde im Netz suchst oder ein Modell für Text und Melodie brauchst.</dd>
+          <dt>Mithören</dt><dd>Chrome und Edge können den Ton eines anderen Tabs weitergeben. Die App nimmt ihn nur vorübergehend in den Arbeitsspeicher und verwirft ihn danach.</dd>
+          <dt>Tempo und Taktart</dt><dd>Die App sucht die Stellen, an denen Töne neu einsetzen, und legt ein passendes Raster darüber. Die „1“ vermutet sie dort, wo Akkorde wechseln und der Bass einsetzt.</dd>
+          <dt>Akkorde</dt><dd>Der Klang wird in die zwölf Töne zerlegt und Schlag für Schlag mit den Mustern aller Dur- und Mollakkorde verglichen. Ähnlich klingende Stellen im Lied helfen einander aus. Ist ein Ergebnis knapp, steht beim Korrigieren ein ? am Takt.</dd>
+          <dt>Tonart</dt><dd>Sie ergibt sich daraus, in welche Tonleiter die Akkorde am besten passen.</dd>
+          <dt>Strophe und Refrain</dt><dd>Gleiche Akkordfolgen gelten als gleicher Teil. Mit Liedtext wird es genauer: Was sich wörtlich wiederholt, ist meist der Refrain.</dd>
+          <dt>Liedtext und Melodie</dt><dd>Hier arbeitet künstliche Intelligenz: Whisper schreibt den Text mit, ein zweites Modell trennt den Gesang von der Begleitung, ein drittes (GAME) macht Noten daraus. Die Modelle werden einmal geladen und laufen dann auf deinem Gerät.</dd>
+          <dt>Abspielen</dt><dd>Die Instrumente sind keine Aufnahmen. Die App berechnet ihren Klang beim Spielen.</dd>
+          <dt>Warum trotzdem Fehler?</dt><dd>In einer Aufnahme klingen Gesang, Schlagzeug und alle Instrumente gleichzeitig. Dur und Moll unterscheidet oft nur ein einziger Ton, und der geht darin leicht unter.</dd>
+        </dl>
+      </details>
       <h2>Womit möchtest du anfangen?</h2>
       <div class="startkarten">
         <button type="button" id="start-import"><strong>Liedtext einfügen</strong><span>Mit Akkorden entsteht die Boomwhacker-Stimme automatisch.</span></button>
@@ -288,7 +302,7 @@
         <strong>Sitzt der Klick auf der „1“?</strong>
       </div>
       <details class="mehr" id="musik-korrektur">
-      <summary>Etwas korrigieren</summary>
+      <summary>Etwas korrigieren <small id="musik-unsicher"></small></summary>
       <div class="musik-werkzeug">
         <span id="musik-tempo"></span>
         <button type="button" id="musik-halb" class="knopf knopf-klein" title="Doppelt so lange Takte">halb so schnell</button>
@@ -302,6 +316,7 @@
       <button type="button" id="musik-tippfeld" class="tippfeld tippfeld-klein" hidden>Bei jeder „1“ hier tippen<span id="musik-tippzahl">0</span></button>
       <div class="musik-werkzeug">
         <label class="musik-eingabe"><strong id="musik-takt-nr"></strong> <input type="text" id="musik-akkorde" spellcheck="false" autocomplete="off" aria-label="Akkorde in diesem Takt"></label>
+        <span id="musik-zweifel" class="musik-zweifel" hidden>Unsicher. Oder eher <button type="button" id="musik-oder-1" class="knopf knopf-klein"></button> <button type="button" id="musik-oder-2" class="knopf knopf-klein"></button> <button type="button" id="musik-stimmt" class="knopf knopf-klein">Stimmt so</button></span>
         <button type="button" id="musik-refrain" class="knopf knopf-klein">Refrain beginnt hier</button>
         <button type="button" id="musik-teilen" class="knopf knopf-klein">Neuer Teil ab hier</button>
         <button type="button" id="musik-verbinden" class="knopf knopf-klein">Mit vorigem Teil verbinden</button>

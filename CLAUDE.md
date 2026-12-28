@@ -98,6 +98,15 @@
   Lied mit Noten. Unter 95 % verrutscht das Raster unterwegs, dann schadet es. Akkorde zählen zur Hälfte aus ähnlich klingenden Stellen mit:
   zwölf Lieder mit Noten 75,3 → 77,0 % (eins schlechter, 84 → 80), „Shivers“ 83 → 93 %, Tempo und Taktart an 168 Stücken unverändert.
   Ohne Gewinn: leiterfremde Akkorde abwerten (75,3 → 73,7 %), Schleifenlieder nur nach dem Text schneiden.
+- Typische Stufenfolgen (I–V–vi–IV usw.) als Vorwissen getestet (Frage der Lehrkraft, 28.12.2026), nicht eingebaut. Häufigkeiten aus 22 Liedern,
+  gemessen immer am ausgelassenen Lied. Akkorde bei schwachem Gewicht: Lieder mit Noten 77,1 → 77,5 %, zehn Popsongs 79,4 → 80,8 %. Fast so viel
+  bringt schon die Häufigkeit der Stufen allein. Stärker gewichtet verlieren Lieder mit Blues- oder Zwischendominanten bis zu 22 Punkte.
+  Das Gewicht an das Lied anzupassen half nicht. Tonart: kein Gewinn, auch nicht mit den gedruckten Akkorden.
+- Unsichere Takte (`zweifel` in `analyse.js`, 28.12.2026): Liegt der gewählte Akkord nur knapp vor dem nächstbesten, steht beim Korrigieren ein ?
+  am Takt, dazu zwei Vorschläge und „Stimmt so“. Leiterfremde Akkorde brauchen den doppelten Vorsprung. Gemessen an zwölf Liedern mit Noten und
+  zehn Popsongs (ohne zwei Lieder unter 60 % richtiger Akkorde): markiert 17 und 12 % der Takte, davon falsch 45 und 41 %, gefunden 59 und 29 % der falschen Takte,
+  einer der beiden Vorschläge stimmt bei 45 und 62 %. Kein ? heißt also nicht „richtig“. Akkorde, Tempo und Teile bleiben davon unberührt.
+- „So funktioniert die App“ auf der Startseite (Wunsch vom 28.12.2026): Ändert sich ein Verfahren oder Modell, den Text dort mitändern.
 - Refrain markieren (`refrainSuchen` und `refrainEinsetzen` in `liedtext.js`, Wunsch vom 28.12.2026): Die Lehrkraft zeigt einen Refrain, die App
   sucht die übrigen nur über die Akkorde, verglichen mit dem Durchschnitt des Liedes. Das geht sofort, auch ohne Text. Mit Text und Markierung:
   richtige Art 93 statt 69 % (sieben Lieder mit Noten), 77 statt 68 % (zehn Popsongs), Schnitte 72 statt 55 und 68 statt 50 %. Sind die Akkorde

@@ -482,6 +482,37 @@ window.PG = window.PG || {};
     return folge;
   }
 
+  // Wo liegt der gewählte Akkord nur knapp vor dem nächstbesten? Leiterfremde Akkorde brauchen mehr Vorsprung.
+  // Ergebnis je Takt: null oder zwei andere Fassungen des Taktes (Akkorde je Schlag).
+  function zweifel(takte, punkte, takt) {
+    const t0 = tonart(takte), grundton = t0 < 12 ? t0 : (t0 + 3) % 12;
+    const eigen = function (a) { return (a < 12 ? [0, 5, 7] : [2, 4, 9]).includes((a - grundton + 24) % 12); };
+    const stellen = takte.map(function (t, nr) {
+      const teile = [];
+      for (let von = 0; von < takt;) {
+        const akkord = t.akkorde[von];
+        let bis = von;
+        while (bis < takt && t.akkorde[bis] === akkord) bis++;
+        const summe = punkte[0].map(function () { return 0; });
+        for (let i = von; i < bis; i++) punkte[nr * takt + i].forEach(function (x, a) { summe[a] += x / (bis - von); });
+        const andere = summe.map(function (_, a) { return a; }).filter(function (a) { return a !== akkord; }).sort(function (a, b) { return summe[b] - summe[a]; });
+        teile.push({ von: von, bis: bis, akkord: akkord, andere: andere, abstand: summe[akkord] - summe[andere[0]] });
+        von = bis;
+      }
+      return teile;
+    });
+    const mitte = stellen.map(function (teile) { return Math.min.apply(null, teile.map(function (s) { return s.abstand; })); })
+      .sort(function (a, b) { return a - b; })[stellen.length >> 1];
+    return stellen.map(function (teile, nr) {
+      const enge = function (s) { return s.abstand / mitte / (eigen(s.akkord) ? 0.4 : 0.8); };
+      const s = teile.reduce(function (a, b) { return enge(b) < enge(a) ? b : a; });
+      if (!(enge(s) < 1)) return null;
+      const mit = function (neu) { return takte[nr].akkorde.map(function (a, i) { return i >= s.von && i < s.bis ? neu : a; }); };
+      const nachbar = teile.find(function (x) { return x !== s; });
+      return [mit(s.andere[0]), nachbar ? takte[nr].akkorde.map(function () { return nachbar.akkord; }) : mit(s.andere[1])];
+    });
+  }
+
   // ==========================================================================
   // 4. Wiederholungen
   // ==========================================================================
@@ -607,6 +638,7 @@ window.PG = window.PG || {};
   // 5. Alles zusammen
   // ==========================================================================
 
+  // Ergebnis: takte: [{ zeit, akkorde, oder }], oder = zwei andere Fassungen, wenn der Takt unsicher ist, sonst null.
   // optionen: { tempoFaktor: 0.5|1|2, taktart: 0 (automatisch, nie 6)|2|3|4|6 (6/8), versatz: Schläge }
   function auswerten(m, optionen) {
     if (!m.raster) {
@@ -752,16 +784,20 @@ window.PG = window.PG || {};
         });
       }
     });
-    const folge = akkordFolge(mitAehnlichen(gemeinsam, tafel, takt), takt);
+    const punkte = mitAehnlichen(gemeinsam, tafel, takt), folge = akkordFolge(punkte, takt);
 
     const takte = [];
     for (let t = 0; t < anzahl; t++) {
       takte.push({ zeit: zeitTakt[t], akkorde: folge.slice(t * takt, (t + 1) * takt) });
     }
+    zweifel(takte, punkte, takt).forEach(function (z, t) { takte[t].oder = z; });
     // Wiederholungen bekommen dieselben Akkorde wie ihr erstes Auftreten.
     teile.forEach(function (teil) {
       const vorbild = teile.find(function (x) { return x.art === teil.art && x.laenge === teil.laenge; });
-      for (let k = 0; k < teil.laenge; k++) takte[teil.start + k].akkorde = takte[vorbild.start + k].akkorde.slice();
+      for (let k = 0; k < teil.laenge; k++) {
+        takte[teil.start + k].akkorde = takte[vorbild.start + k].akkorde.slice();
+        takte[teil.start + k].oder = takte[vorbild.start + k].oder;
+      }
     });
     return {
       schlagklang: schlagklang, bpm: 60 / raster.schlag, fest: raster.fest, taktart: takt, teile: teile, takte: takte,
