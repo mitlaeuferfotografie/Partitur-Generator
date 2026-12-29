@@ -206,12 +206,24 @@ window.PG = window.PG || {};
     if (m.still > STILLE * m.rate || sekunden >= HOECHSTENS) mithoerenBeenden();
   }
 
+  // Liefert { adresse, youtube: Kennung des Videos oder null } oder null, wenn der Text keine Internetadresse ist.
+  function linkLesen(text) {
+    const roh = text.trim();
+    if (/^[\w-]{11}$/.test(roh)) return { adresse: "https://www.youtube.com/watch?v=" + roh, youtube: roh };
+    let url;
+    try { url = new URL(/^[a-z][a-z\d+.-]*:/i.test(roh) ? roh : "https://" + roh); } catch (e) { return null; }
+    if (!/^https?:$/.test(url.protocol) || !/[^.]\.[^.]/.test(url.hostname)) return null;
+    // Andere Seiten haben manchmal ähnlich gebaute Adressen, darum zählt zuerst der Name der Seite.
+    const id = /(^|\.)(youtube(-nocookie)?\.com|youtu\.be)$/i.test(url.hostname) ? PG.Animation.youtubeId(url.href) : null;
+    return { adresse: id ? "https://www.youtube.com/watch?v=" + id : url.href, youtube: id };
+  }
+
   // Aus dem mitgehörten Tab lässt sich die Adresse nicht auslesen, deshalb wird sie vorher eingefügt.
-  function videoOeffnen() {
-    const id = PG.Animation.youtubeId($("musik-link").value);
-    if (!id) { status("Das ist kein YouTube-Link."); $("musik-link").focus(); return; }
+  function seiteOeffnen() {
+    const link = linkLesen($("musik-link").value);
+    if (!link) { status("Das ist kein Link. Kopiere die Adresse der Seite aus der Adressleiste."); $("musik-link").focus(); return; }
     status("");
-    window.open("https://www.youtube.com/watch?v=" + id, "_blank", "noopener");
+    window.open(link.adresse, "_blank", "noopener");
   }
 
   function mithoerenAus() {
@@ -999,7 +1011,7 @@ window.PG = window.PG || {};
     $("musik-datei").hidden = mit;
     $("musik-mithoeren").hidden = !mit;
     $("musik-datei").value = $("musik-link").value = $("musik-gesang").value = "";
-    $("musik-stimme").open = $("musik-liedtext").open = false;
+    $("musik-stimme").open = $("musik-liedtext").open = $("musik-link-feld").open = false;
     $("musik-eigener-text").value = "";
     $("musik-stimme").hidden = mit;
     $("musik-ergebnis").hidden = true;
@@ -1008,7 +1020,7 @@ window.PG = window.PG || {};
     $("musik-ohne").hidden = true;
     status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
-    if (mit) $("musik-link").focus();
+    if (mit) $("musik-tab").focus();
     genauGeprueft = genauSuchen();
     wegeSuchen();
   }
@@ -1023,9 +1035,9 @@ window.PG = window.PG || {};
     $("start-mithoeren").querySelector("span").textContent = "Geht nur in Chrome oder Edge am Computer. Dieser Browser gibt den Ton anderer Tabs nicht weiter.";
   }
   $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(); });
-  $("musik-link-auf").addEventListener("click", videoOeffnen);
+  $("musik-link-auf").addEventListener("click", seiteOeffnen);
   $("musik-link").addEventListener("keydown", function (e) {
-    if (e.key === "Enter") { e.preventDefault(); videoOeffnen(); }
+    if (e.key === "Enter") { e.preventDefault(); seiteOeffnen(); }
   });
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !mithoeren) document.title = SEITENTITEL; });
   $("musik-datei").addEventListener("change", function () { if (this.files[0]) laden(this.files[0]); });
@@ -1095,7 +1107,7 @@ window.PG = window.PG || {};
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart === 6 ? "6/8" : ergebnis.taktart + "/4", titel: liedtitel(),
         gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
-        datei: datei, zeiten: zeiten, youtube: datei ? null : PG.Animation.youtubeId($("musik-link").value),
+        datei: datei, zeiten: zeiten, youtube: datei ? null : (linkLesen($("musik-link").value) || {}).youtube,
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });
     } else aufraeumen();

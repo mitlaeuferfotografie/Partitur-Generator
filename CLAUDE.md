@@ -144,6 +144,9 @@
 - Akkordsuche (`AKKORDSEITEN` in `script.js`, Wunsch vom 28.12.2026): Nur Links auf die Suchseiten. Ultimate Guitar verbietet in seinen
   Nutzungsbedingungen das Auslesen durch Programme, darum keine Treffer, Sterne oder Akkorde in die App holen. Einbetten sperren fast alle
   Seiten. Das kleine Fenster öffnet ein leerer Rahmen (`suchrahmen`): So ist es wiederverwendbar, und die fremde Seite kann die App nicht umleiten.
+- Mithören: Nötig ist nur der freigegebene Tab, der Link ist freiwillig und eingeklappt. Er ist für jede Seite offen (`linkLesen` in `musik.js`, Wunsch vom 29.12.2026). Keinen Dienst fest einbinden und Spotify nirgends nennen: Es gibt
+  keinen Ton heraus und verbietet das Auswerten. Der Hinweis „Nutze nur Quellen, bei denen du das darfst“ bleibt. YouTube wird am Namen der Seite erkannt,
+  nicht nur am Muster der Adresse, sonst gälten fremde Links als YouTube-Video.
 - Vor jedem Commit, der Skripte oder `style.css` ändert, `node fassung.js` laufen lassen (28.12.2026). Es hängt Kennungen an die eingebundenen
   Dateien. Ohne sie mischte Chrome nach einer Veröffentlichung die neue Seite mit altem Code, der Klick zur Startseite tat dann nichts.
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile
