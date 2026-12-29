@@ -940,7 +940,9 @@
     const neu = importErgebnis().lied;
     let ohneStimme = false;
     if (importMusik && importMusik.zeiten.length > 1) {
-      Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name } : { quelle: "youtube", mitgehoert: true, youtube: importMusik.youtube || "" },
+      Object.assign(neu.animation, importMusik.datei ? { quelle: "datei", dateiname: importMusik.datei.name }
+        // Ein Programm kann beim Mitspielen nicht mitlaufen, dann gilt das Tempo ohne Musik.
+        : { quelle: importMusik.programm && !importMusik.youtube ? "metronom" : "youtube", mitgehoert: true, youtube: importMusik.youtube || "" },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
       // zuerst die Silben, sie geben der Melodie den Rhythmus
       if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);

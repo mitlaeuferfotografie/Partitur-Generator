@@ -113,52 +113,62 @@ window.PG = window.PG || {};
     else zeichnen();
   }
 
-  // --- Mithören: Ton eines anderen Browser-Tabs ----------------------------------------
+  // --- Mithören: Ton eines anderen Browser-Tabs oder Programms -------------------------
 
   // Nur Chrome und Edge am Computer geben den Ton eines Tabs weiter.
   const KANN_MITHOEREN = "CaptureController" in window && !!navigator.mediaDevices && !!navigator.mediaDevices.getDisplayMedia && "MediaStreamTrackProcessor" in window;
+  const KANN_MIKROFON = !!navigator.mediaDevices && !!navigator.mediaDevices.getUserMedia && "AudioWorkletNode" in window;
   const LEISE = 0.0005, STILLE = 5, HOECHSTENS = 900; // Pegel; Sekunden Stille bis zum Ende; längste Aufnahme
   const SEITENTITEL = document.title;
 
+  // Welche Programme offen sind, erfährt die App nicht. Aussuchen kann man sie nur im Freigabefenster des Browsers.
+  // Bietet der für ein Fenster keinen Ton an, bleibt der ganze Bildschirm mit dem Ton des Computers.
+  const FREIGABE = {
+    tab: { monitorTypeSurfaces: "exclude", systemAudio: "exclude" },
+    programm: { monitorTypeSurfaces: "include", systemAudio: "include", windowAudio: "window" }
+  };
+  const OHNE_TON = {
+    tab: "Der Ton wurde nicht freigegeben. Wähle einen Browser-Tab (kein Fenster) und schalte unten „Tab-Audio“ ein.",
+    window: "Für dieses Fenster kam kein Ton mit. Klick noch einmal auf „Anderes Programm“, wähle den ganzen Bildschirm und schalte dort den Ton ein.",
+    programm: "Der Ton wurde nicht freigegeben. Klick noch einmal auf „Anderes Programm“ und schalte im Freigabefenster den Ton ein."
+  };
+  let ausProgramm = false; // Das zuletzt mitgehörte Lied lief nicht in einem Browser-Tab.
+
   let mithoeren = null; // { strom, leser, stuecke, laenge, still, rate … } solange die App zuhört
 
-  async function mithoerenStarten() {
+  async function mithoerenStarten(programm) {
     aufraeumen();
     const nummer = ++lauf;
     datei = null;
     name = "das mitgehörte Lied";
     $("musik-ergebnis").hidden = true;
     $("musik-ok").disabled = true;
-    $("musik-tab").disabled = true;
-    let strom = null;
+    knoepfeSperren(true);
+    let strom = null, flaeche = "";
     try {
-      strom = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: 1 },
+      strom = await navigator.mediaDevices.getDisplayMedia(Object.assign({
+        video: programm ? { frameRate: 1, displaySurface: "window" } : { frameRate: 1 },
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
-        selfBrowserSurface: "exclude", monitorTypeSurfaces: "exclude", systemAudio: "exclude", surfaceSwitching: "exclude"
-      });
-      if (!strom.getAudioTracks().length) throw new Error("Der Ton wurde nicht freigegeben. Wähle einen Browser-Tab (kein Fenster) und schalte unten „Tab-Audio“ ein.");
+        selfBrowserSurface: "exclude", surfaceSwitching: "exclude"
+      }, programm ? FREIGABE.programm : FREIGABE.tab));
+      flaeche = strom.getVideoTracks()[0].getSettings().displaySurface;
+      if (!strom.getAudioTracks().length) throw new Error(!programm ? OHNE_TON.tab : OHNE_TON[flaeche === "window" ? "window" : "programm"]);
       if (nummer !== lauf) throw new Error("");
     } catch (fehler) {
       if (strom) strom.getTracks().forEach(function (t) { t.stop(); });
       if (nummer !== lauf) return;
-      $("musik-tab").disabled = false;
-      status(fehler.name === "NotAllowedError" ? "Es wurde kein Tab ausgewählt." : fehler.message || "Mithören ist hier nicht möglich.");
+      knoepfeSperren(false);
+      status(fehler.name === "NotAllowedError" ? (programm ? "Es wurde nichts ausgewählt." : "Es wurde kein Tab ausgewählt.") : fehler.message || "Mithören ist hier nicht möglich.");
       return;
     }
     // Der Datenstrom wird direkt gelesen: Anders als über einen AudioContext geht so auch dann
     // nichts verloren, wenn der Computer gerade viel zu tun hat.
     const leser = new MediaStreamTrackProcessor({ track: strom.getAudioTracks()[0], maxBufferSize: 500 }).readable.getReader();
-    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], seiten: [], laenge: 0, still: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0 };
+    const m = zuhoeren(strom, leser, flaeche);
     lesen(m);
-    m.wache = setInterval(function () { // falls bei Stille gar keine Daten mehr kommen
-      if (m.laenge && performance.now() - m.zuletzt > STILLE * 1000) mithoerenBeenden();
-    }, 1000);
-    strom.getTracks().forEach(function (t) { t.addEventListener("ended", function () { if (mithoeren === m) mithoerenBeenden(); }); });
-    $("musik-tab").disabled = false;
-    $("musik-tab").textContent = "Fertig gehört";
-    status("Ich bin bereit. Spiel das Lied jetzt im anderen Tab von Anfang an ab.");
-    document.title = "● Bereit zum Mithören";
+    status(flaeche === "browser" ? "Ich bin bereit. Spiel das Lied jetzt im anderen Tab von Anfang an ab."
+      : flaeche === "monitor" ? "Ich bin bereit und höre alles, was der Computer abspielt. Spiel nur das Lied ab, von Anfang an."
+      : "Ich bin bereit. Spiel das Lied jetzt in deinem Programm von Anfang an ab.");
   }
 
   async function lesen(m) {
@@ -198,12 +208,83 @@ window.PG = window.PG || {};
     $("musik-balken").hidden = false;
     m.pegel = Math.max(spitze, m.pegel * 0.97);
     $("musik-balken").value = Math.min(1, m.pegel);
-    const text = "Ich höre zu … " + zeit + ". Lass das Lied bis zum Ende laufen.";
+    const text = "Ich höre zu … " + zeit + (m.flaeche === "mikrofon" ? ". Klick am Ende auf „Fertig gehört“." : ". Lass das Lied bis zum Ende laufen.");
     if ($("musik-status").textContent !== text) {
       status(text);
       document.title = "● " + zeit + " Ich höre zu";
     }
-    if (m.still > STILLE * m.rate || sekunden >= HOECHSTENS) mithoerenBeenden();
+    if ((m.flaeche !== "mikrofon" && m.still > STILLE * m.rate) || // eine Pause beim Spielen ist noch nicht das Ende
+      sekunden >= HOECHSTENS) mithoerenBeenden();
+  }
+
+  const MIKRO_FEHLER = {
+    NotAllowedError: "Das Mikrofon ist nicht erlaubt. Erlaube es über das Symbol links neben der Adresse und klick noch einmal.",
+    NotFoundError: "Es wurde kein Mikrofon gefunden.",
+    NotReadableError: "Das Mikrofon lässt sich nicht öffnen. Vielleicht benutzt es gerade ein anderes Programm."
+  };
+
+  // Livemusik. Der Ton läuft über einen AudioContext, damit es auch in Firefox und Safari geht.
+  async function mikrofonStarten() {
+    aufraeumen();
+    const nummer = ++lauf;
+    datei = null;
+    name = "das mitgehörte Lied";
+    $("musik-ergebnis").hidden = true;
+    $("musik-ok").disabled = true;
+    knoepfeSperren(true);
+    const kontext = new AudioContext(); // noch im Klick, sonst bleibt er in Safari stumm
+    let strom = null, knoten;
+    try {
+      kontext.resume();
+      // Die Filter für Gespräche würden Musik als Störung entfernen.
+      strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const programm = URL.createObjectURL(new Blob(['registerProcessor("mikro",class extends AudioWorkletProcessor{constructor(){super();this.puffer=new Float32Array(4096);this.n=0}'
+        + 'process(ein){const k=ein[0];if(k.length)for(let i=0;i<k[0].length;i++){let s=0;for(const x of k)s+=x[i];this.puffer[this.n++]=s/k.length;'
+        + 'if(this.n===4096){this.port.postMessage(this.puffer);this.n=0}}return true}})'], { type: "text/javascript" }));
+      try { await kontext.audioWorklet.addModule(programm); } finally { URL.revokeObjectURL(programm); }
+      knoten = new AudioWorkletNode(kontext, "mikro");
+      if (nummer !== lauf) throw new Error("");
+    } catch (fehler) {
+      if (strom) strom.getTracks().forEach(function (t) { t.stop(); });
+      kontext.close();
+      if (nummer !== lauf) return;
+      knoepfeSperren(false);
+      status(MIKRO_FEHLER[fehler.name] || "Das Mikrofon lässt sich hier nicht benutzen.");
+      return;
+    }
+    const m = zuhoeren(strom, { cancel: function () { kontext.close(); } }, "mikrofon");
+    m.rate = kontext.sampleRate;
+    knoten.port.onmessage = function (e) {
+      if (mithoeren === m) hinhoeren(m, e.data, kannTrennen ? new Int16Array(e.data.length) : null);
+    };
+    kontext.createMediaStreamSource(strom).connect(knoten);
+    knoten.connect(kontext.destination); // bleibt stumm, hält aber die Verarbeitung in Gang
+    status("Ich höre zu. Spiel jetzt los.");
+  }
+
+  function knoepfeSperren(zu) { ["musik-tab", "musik-programm", "musik-mikro"].forEach(function (id) { $(id).disabled = zu; }); }
+
+  // Gemeinsamer Anfang für Tab, Programm und Mikrofon
+  function zuhoeren(strom, leser, flaeche) {
+    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], seiten: [], laenge: 0, still: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0, flaeche: flaeche };
+    ausProgramm = flaeche !== "browser"; // Auch über „Anderes Programm“ lässt sich ein Tab wählen.
+    const seit = performance.now();
+    m.wache = setInterval(function () { // falls bei Stille gar keine Daten mehr kommen
+      if (!m.laenge && !m.gewarnt && performance.now() - seit > 15000) {
+        m.gewarnt = true;
+        status(flaeche === "mikrofon" ? "Bisher kommt kein Ton an. Prüfe, ob das Mikrofon eingeschaltet und das richtige ausgewählt ist."
+          : "Bisher kommt kein Ton an. Läuft das Lied schon? Dann klick auf „Fertig gehört“ und " + (flaeche === "window"
+          ? "danach auf „Anderes Programm“. Nimm dort den ganzen Bildschirm mit Ton." : "gib den Ton noch einmal frei."));
+      }
+      if (m.laenge && performance.now() - m.zuletzt > STILLE * 1000) mithoerenBeenden();
+    }, 1000);
+    strom.getTracks().forEach(function (t) { t.addEventListener("ended", function () { if (mithoeren === m) mithoerenBeenden(); }); });
+    knoepfeSperren(false);
+    $("musik-tab").textContent = "Fertig gehört";
+    $("musik-tab").hidden = false;
+    $("musik-programm").hidden = $("musik-mikro").hidden = true;
+    document.title = "● Bereit zum Mithören";
+    return m;
   }
 
   // Liefert { adresse, youtube: Kennung des Videos oder null } oder null, wenn der Text keine Internetadresse ist.
@@ -234,7 +315,9 @@ window.PG = window.PG || {};
     }
     mithoeren = null;
     $("musik-tab").textContent = "Tab auswählen";
-    $("musik-tab").disabled = false;
+    $("musik-tab").hidden = $("musik-programm").hidden = !KANN_MITHOEREN;
+    $("musik-mikro").hidden = !KANN_MIKROFON;
+    knoepfeSperren(false);
     document.title = SEITENTITEL;
   }
 
@@ -242,7 +325,9 @@ window.PG = window.PG || {};
     const m = mithoeren;
     mithoerenAus();
     $("musik-balken").hidden = true;
-    if (!m.laenge) { status("Aus diesem Tab kam kein Ton. Prüfe, ob „Tab-Audio“ eingeschaltet und das Video nicht stumm ist."); return; }
+    if (!m.laenge) { status(m.flaeche === "window" ? "Aus diesem Fenster kam kein Ton. Klick noch einmal auf „Anderes Programm“ und wähle den ganzen Bildschirm mit Ton."
+      : m.flaeche === "mikrofon" ? "Vom Mikrofon kam kein Ton. Prüfe, ob es eingeschaltet und das richtige ausgewählt ist."
+      : m.flaeche === "monitor" ? "Es kam kein Ton. Prüfe, ob das Lied läuft und der Computer nicht stumm ist." : "Aus diesem Tab kam kein Ton. Prüfe, ob „Tab-Audio“ eingeschaltet und das Video nicht stumm ist."); return; }
     const roh = new Float32Array(m.laenge);
     let n = 0, spitze = 0;
     const seite = kannTrennen ? new Int16Array(m.laenge) : null;
@@ -1020,21 +1105,26 @@ window.PG = window.PG || {};
     $("musik-ohne").hidden = true;
     status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
-    if (mit) $("musik-tab").focus();
+    if (mit) $(KANN_MITHOEREN ? "musik-tab" : "musik-mikro").focus();
     genauGeprueft = genauSuchen();
     wegeSuchen();
   }
 
   ["btn-musik", "start-musik"].forEach(function (id) { $(id).addEventListener("click", function () { oeffnen(false); }); });
   ["btn-mithoeren", "start-mithoeren"].forEach(function (id) {
-    $(id).disabled = !KANN_MITHOEREN;
+    $(id).disabled = !KANN_MITHOEREN && !KANN_MIKROFON;
     $(id).addEventListener("click", function () { oeffnen(true); });
   });
   if (!KANN_MITHOEREN) {
-    $("btn-mithoeren").textContent = "Mithören (nur Chrome, Edge)";
-    $("start-mithoeren").querySelector("span").textContent = "Geht nur in Chrome oder Edge am Computer. Dieser Browser gibt den Ton anderer Tabs nicht weiter.";
+    document.querySelectorAll("[data-nur-tab]").forEach(function (e) { e.hidden = true; });
+    $("musik-mikro").classList.add("knopf-haupt");
+    $("btn-mithoeren").textContent = KANN_MIKROFON ? "Mithören (Mikrofon)" : "Mithören (nur Chrome, Edge)";
+    $("start-mithoeren").querySelector("span")
+      .textContent = (KANN_MIKROFON ? "Die App hört über das Mikrofon zu. " : "") + "Den Ton anderer Tabs geben nur Chrome und Edge am Computer weiter.";
   }
-  $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(); });
+  $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(false); });
+  $("musik-programm").addEventListener("click", function () { mithoerenStarten(true); });
+  $("musik-mikro").addEventListener("click", mikrofonStarten);
   $("musik-link-auf").addEventListener("click", seiteOeffnen);
   $("musik-link").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); seiteOeffnen(); }
@@ -1107,7 +1197,7 @@ window.PG = window.PG || {};
       PG.App.importOeffnen({
         text: alsText(gesetzt), taktart: ergebnis.taktart === 6 ? "6/8" : ergebnis.taktart + "/4", titel: liedtitel(),
         gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
-        datei: datei, zeiten: zeiten, youtube: datei ? null : (linkLesen($("musik-link").value) || {}).youtube,
+        datei: datei, zeiten: zeiten, youtube: datei ? null : (linkLesen($("musik-link").value) || {}).youtube, programm: !datei && ausProgramm,
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });
     } else aufraeumen();

@@ -147,6 +147,17 @@
 - Mithören: Nötig ist nur der freigegebene Tab, der Link ist freiwillig und eingeklappt. Er ist für jede Seite offen (`linkLesen` in `musik.js`, Wunsch vom 29.12.2026). Keinen Dienst fest einbinden und Spotify nirgends nennen: Es gibt
   keinen Ton heraus und verbietet das Auswerten. Der Hinweis „Nutze nur Quellen, bei denen du das darfst“ bleibt. YouTube wird am Namen der Seite erkannt,
   nicht nur am Muster der Adresse, sonst gälten fremde Links als YouTube-Video.
+- „Anderes Programm“ beim Mithören (`FREIGABE` in `musik.js`, Wunsch vom 29.12.2026): Welche Programme laufen, verrät der Browser nicht, ausgesucht wird
+  nur in seinem Freigabefenster. Ob Chrome unter Windows den Ton eines einzelnen Fensters liefert (`windowAudio`, seit Chrome 141), ist nicht dokumentiert.
+  Mit VLC hat es bei der Lehrkraft in Chrome geklappt (29.12.2026), ob über das Fenster oder den ganzen Bildschirm, ist nicht festgehalten.
+  Minimierte Fenster fehlen in der Auswahl. Ausweg ist der ganze Bildschirm mit Systemton.
+- Mikrofon beim Mithören (`mikrofonStarten` in `musik.js`, Wunsch vom 29.12.2026, für Livemusik): läuft über AudioContext und AudioWorklet, damit es ohne Chrome
+  geht. Die Filter für Gespräche (Echo, Rauschen, Lautstärke) müssen aus bleiben. Endet nur mit „Fertig gehört“. In Browsern ohne Tab-Ton sind die Teile mit
+  `data-nur-tab` ausgeblendet. Geprüft in Chrome und Firefox 162 mit künstlichem Ton, nicht mit echtem Mikrofon, nicht auf dem iPad. Nachgestellter Raumklang
+  (Nachhall 0,35 und 0,7 s, Rauschen, wenig Bass) an zwölf Liedern mit Noten: 87 → 71 und 73 % ohne ChordNet, Tempo in zehn bzw. elf Liedern gleich.
+  Der Hinweis auf Stimmen im Raum bleibt stehen.
+- Lieder, die sofort bei 0 beginnen, verloren den ersten Takt (gefunden am 29.12.2026, trifft vor allem das Mithören, weil dort die Stille am Anfang wegfällt).
+  `festesRaster` ergänzt den ersten Schlag nun. Künstliche Stücke in drei Tempi, 3/4 und 4/4: alle zehn Takte da, zwölf Lieder mit Noten und fünf Popsongs unverändert.
 - Vor jedem Commit, der Skripte oder `style.css` ändert, `node fassung.js` laufen lassen (28.12.2026). Es hängt Kennungen an die eingebundenen
   Dateien. Ohne sie mischte Chrome nach einer Veröffentlichung die neue Seite mit altem Code, der Klick zur Startseite tat dann nichts.
 - Partitur zeichnen: `renderPartitur` lässt unveränderte Systeme stehen. Liest `zeichneSystem` oder die Notenzeile

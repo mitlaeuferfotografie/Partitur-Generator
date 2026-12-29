@@ -304,6 +304,8 @@ window.PG = window.PG || {};
       }
     }
     const zeiten = [];
+    // Beginnt das Lied sofort, liegt der erste Schlag gemessen knapp vor 0. Ohne ihn fehlte der ganze erste Takt.
+    if (best.start > best.d - 0.02) zeiten.push(0);
     for (let t = best.start; t < dauer; t += best.d) zeiten.push(t);
     return { fest: true, zeiten: zeiten, schlag: best.d };
   }

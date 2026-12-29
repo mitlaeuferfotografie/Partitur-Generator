@@ -48,9 +48,10 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
-  Edge am Computer (sonst ist der Menüpunkt grau und nennt den Grund). Der Ton bleibt im Arbeitsspeicher und
+  Edge am Computer. Livemusik nimmt „Mikrofon“ auf, das geht auch in Firefox (dort mit künstlichem Ton geprüft) und sollte
+  auf Tablets gehen. Die Akkorde werden dabei ungenauer. Der Ton bleibt im Arbeitsspeicher und
   wird beim Schließen des Fensters verworfen. Das Tempo gilt danach auch für das Video
-  in der Animation. Es genügt, den Tab freizugeben. Ein Link ist freiwillig und darf zu jeder Seite führen, sie öffnet sich in einem neuen Tab. Wer einen YouTube-Link einfügt, findet das Video in der Animation schon vor, andere Seiten laufen nicht mit. Sekunde 0 ist der
+  in der Animation. Es genügt, den Tab freizugeben. „Anderes Programm“ hört einem Musikprogramm zu, wenn der Browser für dessen Fenster Ton anbietet, sonst über den ganzen Bildschirm mit dem Ton des Computers. Beim Mitspielen läuft das Programm nicht mit, die Animation nimmt dann das Tempo ohne Musik. Ein Link ist freiwillig und darf zu jeder Seite führen, sie öffnet sich in einem neuen Tab. Wer einen YouTube-Link einfügt, findet das Video in der Animation schon vor, andere Seiten laufen nicht mit. Sekunde 0 ist der
   erste hörbare Ton: Beginnt ein Video still, stellt „Im Takt tippen“ (4 Takte) den
   Start ein. Hängt das Video länger als 5 Sekunden, endet das Mithören
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
