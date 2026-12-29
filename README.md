@@ -114,7 +114,7 @@ kein Kreuz. Die Abspielleiste sitzt unten.
 
 Vanilla HTML/CSS/JS, kein Build-Schritt, kein Backend. Nur vor dem Veröffentlichen läuft einmal
 `node fassung.js`, damit Browser geänderte Dateien sofort neu laden. Einzige Bibliotheken sind
-Transformers.js und ONNX Runtime Web in `lib/`, geladen nur für die Text- und Melodieerkennung.
+Transformers.js und ONNX Runtime Web in `lib/`, geladen nur für Akkordmodell, Text- und Melodieerkennung.
 Musikdateien bleiben auf dem Gerät. YouTube wird erst geladen, wenn man den Link in derselben Sitzung
 selbst eingegeben hat (beim Mithören oder in der Animation). Bei gespeicherten Partituren
 genügt ein Klick auf „Laden“. Die Akkordsuche schickt das Suchwort erst beim Klick an die gewählte Seite.
@@ -125,14 +125,16 @@ Doppelklick auf `Partitur-Generator starten.cmd`, oder `node serve.js` und dann
 `http://localhost:5179` öffnen. Bis auf YouTube, Texterkennung und Gesangstrennung funktioniert
 auch ein Doppelklick auf `index.html`.
 
-### Text und Melodie im Browser erkennen
+### Akkorde, Text und Melodie im Browser erkennen
 
 Ohne Einrichtung, auch auf GitHub Pages. Die Lehrkraft setzt das Häkchen, der Browser lädt das
 Modell einmal von Hugging Face (dabei erfährt Hugging Face die IP-Adresse) und behält es im
-Browserspeicher (`partitur-modelle`). Beim nächsten Mal ist das Häkchen schon gesetzt.
+Browserspeicher (`partitur-modelle`). Beim nächsten Mal ist das Häkchen schon gesetzt, das für die
+Akkorde verschwindet, das Modell läuft dann immer mit.
 
 | | Modell | Laden | Dauer (Core i5-1345U) | Voraussetzung |
 |---|---|---|---|---|
+| Akkorde (zweite Meinung) | ChordNet aus ChordMini | 25 MB | 4 bis 7 Sekunden je Lied | aktueller Browser |
 | Liedtext | `whisper-small_timestamped` | 240 MB, ohne Grafikchip 280 MB | knapp halbe Liedlänge | aktueller Browser |
 | Gesang vom Lied trennen | `UVR-MDX-NET-Inst_HQ_3` | 90 MB | knapp eine Liedlänge | WebGPU mit `shader-f16` (Chrome, Edge) |
 | Noten aus dem Gesang | GAME 1.0.3 small | 50 MB | knapp ein Drittel der Liedlänge | aktueller Browser |
@@ -141,6 +143,11 @@ Der Text ist so genau wie mit dem lokalen Server (73 statt 72 % und 81 statt 81 
 die getrennte Stimme ist gleich (Korrelation 1,0000). Die Trennung allein auf dem Prozessor
 dauert dreieinhalb Liedlängen und wird darum nicht angeboten. Auf dem iPad ist nichts davon
 erprobt. Die Modellfassungen sind in `erkenner.js` festgeschrieben.
+
+Das Akkordmodell ChordNet stammt aus [ChordMini](https://github.com/ptnghia-j/ChordMini) von Nghia Phan und weiteren
+(steht im Dialog), geladen als `musetric/chordmini-onnx`. Es zählt nur schwach mit: Gegenüber der App allein stiegen die richtigen
+Akkorde an zwölf Liedern mit gedruckten Noten von 87 auf 89 % und an fünf Popsongs von 85 auf 89 %. Das Projekt steht unter MIT, die Autoren nennen
+die Modelldatei dabei aber nicht ausdrücklich (Stand 29.12.2026). Sie liegt darum nicht im Repo. Lädt sie nicht, arbeitet die App wie ohne Modell.
 
 Das Trennmodell stammt aus [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) (UVR) von
 Anjok07, aufr33 und weiteren. UVR bittet Entwickler, die seine Modelle nutzen, um Namensnennung nach der MIT-Lizenz

@@ -39,7 +39,13 @@ window.PG = window.PG || {};
     status("Ich werte " + name + " aus …");
     try {
       const toene = await tonHolen();
-      const m = await A.merkmale(toene, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
+      await genauGeprueft;
+      if (nummer !== lauf) return;
+      let klangAnteil = 0, modellAnteil = null;
+      const balken = function () { if (nummer === lauf) $("musik-balken").value = modellAnteil === null ? klangAnteil : (klangAnteil + modellAnteil) / 2; };
+      const zweite = genauHoeren(toene, function (anteil) { modellAnteil = anteil; balken(); }); // läuft im Hintergrund mit
+      const m = await A.merkmale(toene, function (anteil) { klangAnteil = anteil; balken(); });
+      m.modell = await zweite;
       if (nummer !== lauf) return;
       klangbild = m;
       ton = toene;
@@ -53,6 +59,58 @@ window.PG = window.PG || {};
       status(fehler.message || "Diese Aufnahme konnte nicht ausgewertet werden.");
     }
     $("musik-balken").hidden = true;
+  }
+
+  // Zweite Meinung zu den Akkorden (ChordNet, siehe erkenner.js): Beim ersten Mal stimmt die Lehrkraft dem Laden zu, danach
+  // läuft das Modell immer mit. Klappt es nicht, bleibt es bei der eigenen Erkennung.
+  let genau = { geht: false, da: false }, genauGeprueft = null, genauAbbruch = null;
+  const GENAU_HINWEIS = $("musik-genau-feld").querySelector("small").textContent;
+
+  async function genauSuchen() {
+    const geht = !(await PG.Erkenner.pruefen()).text;
+    genau = { geht: geht, da: geht && await PG.Erkenner.vorhanden("akkorde") };
+    $("musik-genau").checked = false;
+    $("musik-genau-feld").querySelector("small").textContent = GENAU_HINWEIS;
+    $("musik-genau-feld").hidden = !geht || genau.da;
+  }
+
+  async function genauHoeren(toene, melden) {
+    if (!genau.da && !(genau.geht && $("musik-genau").checked)) return null;
+    const neu = !genau.da, abbruch = genauAbbruch = new AbortController();
+    $("musik-genau").disabled = true;
+    try {
+      melden(0);
+      const modell = await PG.Erkenner.akkorde(toene, abbruch.signal, function (anteil, art) {
+        if (abbruch.signal.aborted) return;
+        if (art === "rechnen") melden(anteil);
+        if (neu) status(art === "laden" ? "Ich lade das Akkordmodell, nur beim ersten Mal … " + Math.round(anteil * 100) + " %" : "Ich werte " + name + " aus …");
+      });
+      genau.da = true;
+      $("musik-genau-feld").hidden = true;
+      return modell;
+    } catch (fehler) {
+      if (!abbruch.signal.aborted) {
+        $("musik-genau").checked = false;
+        $("musik-genau-feld").hidden = false;
+        $("musik-genau-feld").querySelector("small").textContent = "(hat nicht geklappt: " + fehler.message + " Die Akkorde sind ohne das Modell erkannt.)";
+      }
+      return null;
+    } finally { $("musik-genau").disabled = false; }
+  }
+
+  // Häkchen erst nach dem Auswerten gesetzt: Das Modell hört das Lied nach.
+  async function genauNachholen() {
+    const nummer = lauf, m = klangbild;
+    if (!$("musik-genau").checked || !m || !ton || !ergebnis) return;
+    $("musik-balken").hidden = false;
+    $("musik-balken").value = 0;
+    $("musik-ok").disabled = true;
+    const modell = await genauHoeren(ton, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
+    if (nummer !== lauf || klangbild !== m) return;
+    $("musik-balken").hidden = true;
+    m.modell = modell;
+    if (modell) neuAuswerten({});
+    else zeichnen();
   }
 
   // --- Mithören: Ton eines anderen Browser-Tabs ----------------------------------------
@@ -399,6 +457,7 @@ window.PG = window.PG || {};
     if (an) spielen(false);
     $("musik-ok").disabled = an;
     $("musik-ohne").hidden = !an;
+    $("musik-genau").disabled = an;
     $("musik-ergebnis").hidden = an;
     $("musik-balken").hidden = !an;
     $("musik-balken").value = 0;
@@ -606,6 +665,7 @@ window.PG = window.PG || {};
       liste.appendChild(kasten);
     });
     liste.scrollTop = oben;
+    $("musik-nachweis-akkorde").hidden = !klangbild.modell;
     $("musik-taktart").value = String(ergebnis.taktart);
     $("musik-tempo").textContent = Math.round(ergebnis.bpm) + (ergebnis.taktart === 6 ? " Achtel pro Minute" : " Schläge pro Minute");
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
@@ -915,6 +975,7 @@ window.PG = window.PG || {};
       URL.revokeObjectURL(audio.src);
     }
     if (abbruch) abbruch.abort();
+    if (genauAbbruch) genauAbbruch.abort();
     audio = null;
     ton = null;
     woerter = null;
@@ -948,6 +1009,7 @@ window.PG = window.PG || {};
     status(mit ? "" : "Wähle eine Musikdatei (MP3, M4A, WAV …). Sie bleibt auf deinem Gerät und wird nicht hochgeladen.");
     dialog.showModal();
     if (mit) $("musik-link").focus();
+    genauGeprueft = genauSuchen();
     wegeSuchen();
   }
 
@@ -967,6 +1029,7 @@ window.PG = window.PG || {};
   });
   document.addEventListener("visibilitychange", function () { if (!document.hidden && !mithoeren) document.title = SEITENTITEL; });
   $("musik-datei").addEventListener("change", function () { if (this.files[0]) laden(this.files[0]); });
+  $("musik-genau").addEventListener("change", genauNachholen);
   $("musik-spielen").addEventListener("click", function () { spielen(audio.paused); });
   $("musik-halb").addEventListener("click", function () { neuAuswerten({ tempoFaktor: optionen.tempoFaktor / 2, versatz: 0 }); });
   $("musik-doppelt").addEventListener("click", function () { neuAuswerten({ tempoFaktor: optionen.tempoFaktor * 2, versatz: 0 }); });

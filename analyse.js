@@ -405,6 +405,19 @@ window.PG = window.PG || {};
     });
   }
 
+  // Zweite Meinung vom Modell ChordNet (erkenner.js), falls geladen: m.modell. Sie zählt nur schwach mit. Allein ist das
+  // Modell nicht besser, mit höherem Gewicht werden einzelne Lieder schlechter.
+  const ZWEITE = 0.05;
+  function mitModell(punkte, modell, von, bis) {
+    const anzahl = modell.werte.length / 24, a = Math.min(anzahl - 1, Math.max(0, Math.round(von / modell.schritt)));
+    const b = Math.min(anzahl, Math.max(a + 1, Math.round(bis / modell.schritt)));
+    return punkte.map(function (p, k) {
+      let summe = 0;
+      for (let i = a; i < b; i++) summe += modell.werte[i * 24 + k];
+      return p + ZWEITE * summe / (b - a);
+    });
+  }
+
   const SPRUNG = 7;
 
   // Taktart und Lage der „1“: Akkorde wechseln und Bässe setzen bevorzugt dort ein.
@@ -756,7 +769,7 @@ window.PG = window.PG || {};
     const lage = taktFinden(klang, betont, o.taktart, o.versatz);
     const takt = lage.takt;
     // Je Takt genau so viele Schläge, wie die Taktart hat; überzählige klingen im letzten mit.
-    const einzeln = [], zeitTakt = [], schlagklang = [];
+    const einzeln = [], zeitTakt = [], schlagklang = [], spannen = [];
     lage.anfaenge.forEach(function (von, t) {
       const bis = lage.anfaenge[t + 1] === undefined ? von + takt : lage.anfaenge[t + 1];
       if (bis > zeiten.length) return;
@@ -764,6 +777,7 @@ window.PG = window.PG || {};
       for (let s = 0; s < takt; s++) {
         const i = Math.min(von + s, bis - 1);
         einzeln.push(akkordPunkte(klang[i], bass[i]));
+        spannen.push([zeiten[i], bisZeit(i)]);
         schlagklang.push(zentriert(Array.from(klang[i])));
       }
     });
@@ -772,6 +786,9 @@ window.PG = window.PG || {};
     const taktklang = zeitTakt.map(function (_, t) { return einzeln.slice(t * takt, (t + 1) * takt).map(zentriert); });
     const tafel = vergleichen(taktklang), rund = schleife(tafel);
     const teile = rund ? aufSchleife(gliedern(tafel), rund, anzahl) : gliedern(tafel);
+
+    // Die zweite Meinung zählt erst nach dem Gliedern, die Teile bleiben davon unberührt.
+    if (m.modell) einzeln.forEach(function (p, i) { einzeln[i] = mitModell(p, m.modell, spannen[i][0], spannen[i][1]); });
 
     // Was sich wiederholt, wird gemeinsam gehört: Das mittelt Gesang und Geräusche heraus.
     const gemeinsam = einzeln.slice();

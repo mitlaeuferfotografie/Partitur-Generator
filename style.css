@@ -473,4 +473,6 @@ body:has(dialog[open]) { overflow: hidden; }
 /* Namensnennungen der Modelle, je auf eigener Zeile */
 #musik-heraus legend small { font-weight: 400; }
 #musik-probe { margin: 0 0 .5rem; font-size: .9rem; }
-#musik-nachweis:not([hidden]), #musik-nachweis-trennen:not([hidden]) { display: block; margin-top: .35rem; }
+#musik-nachweis:not([hidden]), #musik-nachweis-trennen:not([hidden]), #musik-nachweis-akkorde:not([hidden]) { display: block; margin-top: .35rem; }
+#musik-nachweis-akkorde:not([hidden]) { margin-bottom: .75rem; }
+#musik-genau-feld { margin: .25rem 0 .5rem; }

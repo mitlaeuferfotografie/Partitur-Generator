@@ -106,6 +106,23 @@
   am Takt, dazu zwei Vorschläge und „Stimmt so“. Leiterfremde Akkorde brauchen den doppelten Vorsprung. Gemessen an zwölf Liedern mit Noten und
   zehn Popsongs (ohne zwei Lieder unter 60 % richtiger Akkorde): markiert 17 und 12 % der Takte, davon falsch 45 und 41 %, gefunden 59 und 29 % der falschen Takte,
   einer der beiden Vorschläge stimmt bei 45 und 62 %. Kein ? heißt also nicht „richtig“. Akkorde, Tempo und Teile bleiben davon unberührt.
+- Akkordmodell ChordNet aus ChordMini (17 MB, dazu 7 MB Rechenwerk) ist seit dem 29.12.2026 als zweite Meinung eingebaut (`akkordeHoeren` in
+  `erkenner-arbeiter.js`, `mitModell` in `analyse.js`). Entscheidung der Lehrkraft: einmal per Häkchen zustimmen, danach läuft es immer mit. Gewicht 0,05: Zwölf Lieder
+  mit Noten 87,2 → 88,9 %, fünf Popsongs über YouTube 85 → 89 %. Neun von 17 Liedern sind mehr als einen Punkt besser, keins mehr als einen Punkt
+  schlechter. Tempo, Taktart und Teile bleiben gleich, denn es zählt erst nach dem Gliedern. Allein ist es nicht besser (84 und 85 %), stärker gewichtet
+  verlieren einzelne Lieder. Kein verlässlicher Gewinn bei der Tonart, und als Zweifelsmarke taugt es an Popsongs nicht (findet 21 % der falschen Takte).
+  Der Browser rechnet dasselbe wie das Original (Abweichung unter 0,001), 4 bis 7 Sekunden je Lied. In Hintergrund-Tabs waren es bis zu 30.
+  Das Modell nimmt immer genau 16 Fenster auf einmal.
+  Lizenz (29.12.2026 nachgelesen): Die Autoren legen die Modelldatei in ihr Repo `ptnghia-j/ChordMini`, das unter MIT steht. Ihre README bezieht MIT aber auf
+  Code, Einstellungen und Doku und nennt die Modelldateien nicht. „MIT“ für das Modell sagt nur die Umwandlung `musetric/chordmini-onnx`. Trainiert ist es
+  unter anderem mit Daten, die die Autoren selbst nicht weitergeben dürfen. Darum nicht ins Repo legen, solange die Autoren das nicht bestätigen, und die
+  Namensnennung im Dialog behalten. Bestätigen sie es, kann die Datei ins Repo und das Häkchen entfallen.
+- Schlagmodell Beat This (kleine Fassung, 10 MB, MIT) am 29.12.2026 lokal getestet, nicht eingebaut. Zwölf Lieder mit Noten: Es hört denselben Puls wie
+  die App oder dessen Hälfte. Die Akkorde fielen von 77,0 auf 71 bis 73 %, seine Taktanfänge brachten nichts (76 bis 77 %). Die Datei aus dem Netz
+  (`songbird-models`) rechnet nur bis 300 Bilder (6 s) richtig, gemessen wurde darum in kurzen Stücken. Das große Modell ist nicht getestet.
+- Maßstab bei den zwölf Liedern mit Noten: In drei davon sind die gedruckten Takte halb oder doppelt so lang wie die der App. Die Akkorde stimmen dort
+  weitgehend, zählten aber als falsch. Mit angepasster Taktlänge liegt die App bei 87 statt 77 % (29.12.2026). Bei den Popsongs betrifft es
+  „Three Little Birds“ und „An Wunder“.
 - „So funktioniert die App“ auf der Startseite (Wunsch vom 28.12.2026): Ändert sich ein Verfahren oder Modell, den Text dort mitändern.
 - Refrain markieren (`refrainSuchen` und `refrainEinsetzen` in `liedtext.js`, Wunsch vom 28.12.2026): Die Lehrkraft zeigt einen Refrain, die App
   sucht die übrigen nur über die Akkorde, verglichen mit dem Durchschnitt des Liedes. Das geht sofort, auch ohne Text. Mit Text und Markierung:

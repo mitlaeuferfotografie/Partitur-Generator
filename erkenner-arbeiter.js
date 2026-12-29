@@ -1,6 +1,6 @@
 // Rechnet im Hintergrund: Liedtext (Whisper, auf dem Grafikchip oder dem Prozessor), Gesangstrennung
-// (UVR-MDX-NET, nur Grafikchip) und gesungene Noten (GAME, Prozessor). Gestartet von erkenner.js, je
-// Aufgabe ein Arbeiter.
+// (UVR-MDX-NET, nur Grafikchip), gesungene Noten (GAME, Prozessor) und Akkorde (ChordNet, Prozessor).
+// Gestartet von erkenner.js, je Aufgabe ein Arbeiter.
 import * as ort from "./lib/ort.webgpu.min.mjs";
 
 const LIB = new URL("lib/", import.meta.url).href;
@@ -22,6 +22,9 @@ self.onmessage = async function (e) {
       postMessage({ art: "ergebnis", nummer: a.nummer, wert: wert }, [wert.buffer]);
     } else if (a.art === "noten") {
       postMessage({ art: "ergebnis", nummer: a.nummer, wert: await notenHoeren(a.ton, a.modell) });
+    } else if (a.art === "akkorde") {
+      const wert = await akkordeHoeren(a.ton, a.modell);
+      postMessage({ art: "ergebnis", nummer: a.nummer, wert: wert }, [wert.buffer]);
     }
   } catch (fehler) {
     postMessage({ art: "fehler", nummer: a.nummer, text: String(fehler && fehler.message || fehler) });
@@ -276,4 +279,110 @@ async function notenHoeren(ton, m) {
     postMessage({ art: "anteil", wert: Math.min(1, (beginn + STUECK) / laenge) });
   }
   return noten;
+}
+
+// --- Akkorde: ChordNet aus ChordMini ------------------------------------------------------
+
+const TON = 22050, BILD = 2048, LANG = 65536, STUFEN = 144, FOLGE = 108, KLASSEN = 170;
+// Je Grundton 14 Akkordarten in fester Reihenfolge: min, maj, dim, aug, min6, maj6, min7, minmaj7, maj7, 7, dim7, hdim7, sus2, sus4
+const MOLLARTIG = [1, 0, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 0];
+
+// Schnelle Fourier-Transformation für Zweierpotenzen, rechnet am Ort.
+function fourier2(n) {
+  const c = new Float64Array(n / 2), s = new Float64Array(n / 2), um = new Uint32Array(n);
+  for (let i = 0; i < n / 2; i++) { c[i] = Math.cos(2 * Math.PI * i / n); s[i] = -Math.sin(2 * Math.PI * i / n); }
+  for (let i = 0; i < n; i++) um[i] = um[i >> 1] >> 1 | (i & 1 ? n >> 1 : 0);
+  return function (re, im) {
+    for (let i = 0; i < n; i++) {
+      const k = um[i];
+      if (k > i) { const r = re[i], m = im[i]; re[i] = re[k]; im[i] = im[k]; re[k] = r; im[k] = m; }
+    }
+    for (let g = 2; g <= n; g <<= 1) {
+      const h = g >> 1, sprung = n / g;
+      for (let a = 0; a < n; a += g) for (let k = 0; k < h; k++) {
+        const p = a + k, q = p + h, wr = c[k * sprung], wi = s[k * sprung];
+        const xr = re[q] * wr - im[q] * wi, xi = re[q] * wi + im[q] * wr;
+        re[q] = re[p] - xr; im[q] = im[p] - xi; re[p] += xr; im[p] += xi;
+      }
+    }
+  };
+}
+
+// Klangbild, wie das Modell es gelernt hat (wie librosa.cqt): 144 Stufen ab C1, 24 je Oktave, ein Bild je 93 ms
+function klangstufen(ton, melden) {
+  const fft = fourier2(LANG), re = new Float64Array(LANG), im = new Float64Array(LANG);
+  const r = Math.pow(2, 1 / 24), guete = (r * r + 1) / (r * r - 1), stufen = [];
+  for (let b = 0; b < STUFEN; b++) {
+    const f = 32.70319566257483 * Math.pow(r, b), breite = guete * TON / f;
+    const von = Math.floor(-breite / 2), n = Math.floor(breite / 2) - von;
+    let summe = 0;
+    re.fill(0); im.fill(0);
+    for (let i = 0; i < n; i++) {
+      const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n), p = 2 * Math.PI * f / TON * (von + i), o = (von + i + LANG) % LANG;
+      re[o] = h * Math.cos(p); im[o] = h * Math.sin(p); summe += h;
+    }
+    fft(re, im);
+    const mitte = f / TON * LANG, rand = Math.max(8, Math.floor(6 * LANG / breite));
+    const a = Math.max(0, Math.floor(mitte - rand)), z = Math.min(LANG / 2 + 1, Math.floor(mitte + rand)), w = Math.sqrt(breite) / LANG / summe;
+    stufen.push({ von: a, re: re.slice(a, z).map(function (x) { return x * w; }), im: im.slice(a, z).map(function (x) { return -x * w; }) });
+  }
+  const anzahl = 1 + Math.floor(ton.length / BILD), aus = new Float32Array(anzahl * STUFEN), halb = LANG / 2;
+  for (let t = 0; t < anzahl; t += 2) { // zwei Bilder je Durchgang, eins im Real-, eins im Imaginärteil
+    for (let i = 0; i < LANG; i++) {
+      const q = t * BILD + (i < halb ? i : i - LANG);
+      re[i] = ton[q] || 0; im[i] = ton[q + BILD] || 0;
+    }
+    fft(re, im);
+    stufen.forEach(function (s, b) {
+      let ar = 0, ai = 0, br = 0, bi = 0;
+      for (let i = 0; i < s.re.length; i++) {
+        const k = s.von + i, l = (LANG - k) % LANG, gr = s.re[i], gi = s.im[i];
+        const xr = (re[k] + re[l]) / 2, xi = (im[k] - im[l]) / 2, yr = (im[k] + im[l]) / 2, yi = (re[l] - re[k]) / 2;
+        ar += xr * gr - xi * gi; ai += xr * gi + xi * gr;
+        br += yr * gr - yi * gi; bi += yr * gi + yi * gr;
+      }
+      aus[t * STUFEN + b] = Math.log(Math.hypot(ar, ai) + 1e-6);
+      if (t + 1 < anzahl) aus[(t + 1) * STUFEN + b] = Math.log(Math.hypot(br, bi) + 1e-6);
+    });
+    if (t % 100 === 0) melden(t / anzahl);
+  }
+  return aus;
+}
+
+// ton: 22050 Hz, mono. Ergebnis: je Bild (2048 Werte) die Wahrscheinlichkeit für zwölf Dur- und zwölf Mollakkorde
+async function akkordeHoeren(ton, m) {
+  const daten = await modellHolen(m);
+  postMessage({ art: "bereit" });
+  const netz = await ort.InferenceSession.create(daten, { executionProviders: ["wasm"], logSeverityLevel: 3 });
+  const bild = klangstufen(ton, function (wert) { postMessage({ art: "anteil", wert: wert * 0.5 }); });
+  const anzahl = bild.length / STUFEN, schritt = FOLGE / 2, summe = new Float64Array(anzahl * KLASSEN), gewicht = new Float64Array(anzahl), anfaenge = [];
+  for (let a = 0; a < Math.max(1, anzahl - schritt); a += schritt) anfaenge.push(a);
+  const STAPEL = 16; // so viele verlangt das Modell immer, der Rest bleibt leer
+  for (let s = 0; s < anfaenge.length; s += STAPEL) {
+    const teil = anfaenge.slice(s, s + STAPEL), x = new Float32Array(STAPEL * FOLGE * STUFEN);
+    teil.forEach(function (a, j) {
+      for (let t = 0; t < FOLGE; t++) { // hinter dem Ende steht das letzte Bild
+        const q = Math.min(anzahl - 1, a + t) * STUFEN;
+        x.set(bild.subarray(q, q + STUFEN), (j * FOLGE + t) * STUFEN);
+      }
+    });
+    const y = (await netz.run({ features: new ort.Tensor("float32", x, [STAPEL, FOLGE, STUFEN]) })).logits.data;
+    teil.forEach(function (a, j) {
+      for (let t = 0; t < FOLGE && a + t < anzahl; t++) {
+        const w = 0.6 - 0.5 * Math.cos(2 * Math.PI * t / (FOLGE - 1)), o = (j * FOLGE + t) * KLASSEN;
+        gewicht[a + t] += w;
+        for (let k = 0; k < KLASSEN; k++) summe[(a + t) * KLASSEN + k] += w * y[o + k];
+      }
+    });
+    postMessage({ art: "anteil", wert: 0.5 + 0.5 * Math.min(1, (s + STAPEL) / anfaenge.length) });
+  }
+  const aus = new Float32Array(anzahl * 24);
+  for (let t = 0; t < anzahl; t++) {
+    const p = Array.from(summe.subarray(t * KLASSEN, (t + 1) * KLASSEN), function (v) { return v / gewicht[t]; });
+    const hoch = Math.max.apply(null, p);
+    let alle = 0;
+    p.forEach(function (v, k) { p[k] = Math.exp(v - hoch); alle += p[k]; });
+    for (let k = 0; k < 168; k++) aus[t * 24 + Math.floor(k / 14) + 12 * MOLLARTIG[k % 14]] += p[k] / alle; // 168, 169: kein Akkord
+  }
+  return aus;
 }

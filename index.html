@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Partitur-Generator</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><text y=%2250%22 font-size=%2250%22>📋</text></svg>">
-<link rel="stylesheet" href="style.css?v=4fd3e2b2">
+<link rel="stylesheet" href="style.css?v=7d259697">
 </head>
 <body>
 
@@ -114,10 +114,10 @@
       <details class="mehr technik">
         <summary>Für Neugierige: So funktioniert die App</summary>
         <dl>
-          <dt>Alles auf deinem Gerät</dt><dd>Die App rechnet im Browser. Deine Musik und deine Partituren werden nicht hochgeladen, die letzte Partitur merkt sich der Browser. Verbindungen nach außen gibt es nur, wenn du ein YouTube-Video lädst, Akkorde im Netz suchst oder ein Modell für Text und Melodie brauchst.</dd>
+          <dt>Alles auf deinem Gerät</dt><dd>Die App rechnet im Browser. Deine Musik und deine Partituren werden nicht hochgeladen, die letzte Partitur merkt sich der Browser. Verbindungen nach außen gibt es nur, wenn du ein YouTube-Video lädst, Akkorde im Netz suchst oder ein Modell für Akkorde, Text oder Melodie lädst.</dd>
           <dt>Mithören</dt><dd>Chrome und Edge können den Ton eines anderen Tabs weitergeben. Die App nimmt ihn nur vorübergehend in den Arbeitsspeicher und verwirft ihn danach.</dd>
           <dt>Tempo und Taktart</dt><dd>Die App sucht die Stellen, an denen Töne neu einsetzen, und legt ein passendes Raster darüber. Die „1“ vermutet sie dort, wo Akkorde wechseln und der Bass einsetzt.</dd>
-          <dt>Akkorde</dt><dd>Der Klang wird in die zwölf Töne zerlegt und Schlag für Schlag mit den Mustern aller Dur- und Mollakkorde verglichen. Ähnlich klingende Stellen im Lied helfen einander aus. Ist ein Ergebnis knapp, steht beim Korrigieren ein ? am Takt.</dd>
+          <dt>Akkorde</dt><dd>Der Klang wird in die zwölf Töne zerlegt und Schlag für Schlag mit den Mustern aller Dur- und Mollakkorde verglichen. Ähnlich klingende Stellen im Lied helfen einander aus. Ist ein Ergebnis knapp, steht beim Korrigieren ein ? am Takt. Auf Wunsch hört ein kleines KI-Modell (ChordNet) mit. Es zählt nur schwach und gibt vor allem bei knappen Stellen den Ausschlag.</dd>
           <dt>Tonart</dt><dd>Sie ergibt sich daraus, in welche Tonleiter die Akkorde am besten passen.</dd>
           <dt>Strophe und Refrain</dt><dd>Gleiche Akkordfolgen gelten als gleicher Teil. Mit Liedtext wird es genauer: Was sich wörtlich wiederholt, ist meist der Refrain.</dd>
           <dt>Liedtext und Melodie</dt><dd>Hier arbeitet künstliche Intelligenz: Whisper schreibt den Text mit, ein zweites Modell trennt den Gesang von der Begleitung, ein drittes (GAME) macht Noten daraus. Die Modelle werden einmal geladen und laufen dann auf deinem Gerät.</dd>
@@ -297,6 +297,7 @@
       <button type="button" id="musik-tab" class="knopf knopf-haupt">Tab auswählen</button>
       <small>Der Ton wird nur auf diesem Gerät ausgewertet und beim Schließen dieses Fensters verworfen.</small>
     </div>
+    <label class="haken" id="musik-genau-feld" hidden><input type="checkbox" id="musik-genau"> <span>Akkorde genauer erkennen <small>(einmalig 25 MB laden, das Modell kommt von Hugging Face, USA. Danach immer an, deine Musik bleibt hier.)</small></span></label>
     <progress id="musik-balken" max="1" hidden></progress>
     <p id="musik-status" role="status"></p>
     <div id="musik-ergebnis" hidden>
@@ -329,6 +330,7 @@
       </div>
       <div id="musik-teile" class="musik-teile"></div>
       </details>
+      <small id="musik-nachweis-akkorde" hidden>Akkorde mit Hilfe von ChordNet aus <a href="https://github.com/ptnghia-j/ChordMini" target="_blank" rel="noopener">ChordMini</a> von Nghia Phan und weiteren</small>
       <fieldset id="musik-heraus"><legend>Aus dem Gesang heraushören <small>(experimentell)</small></legend>
         <p id="musik-probe" hidden>Text und Melodie enthalten meist Fehler. Bitte prüfe und korrigiere beides, bevor du es im Unterricht nutzt.</p>
         <label class="haken" id="musik-text-feld" hidden><input type="checkbox" id="musik-text"> <span>Liedtext <small id="musik-text-laden"></small></span></label>
@@ -437,12 +439,12 @@
 <script src="render.js?v=0d67404d"></script>
 <script src="print.js?v=4b6ce446"></script>
 <script src="script.js?v=5eafa98b"></script>
-<script src="analyse.js?v=61b55b74"></script>
+<script src="analyse.js?v=bbb0f29d"></script>
 <script src="melodie.js?v=58ddf811"></script>
 <script src="liedtext.js?v=93413b70"></script>
 <script src="animation.js?v=047dc0c2"></script>
 <script src="spieler.js?v=fdcede3a"></script>
-<script src="erkenner.js?v=9e2cc25c"></script>
-<script src="musik.js?v=7978d39f"></script>
+<script src="erkenner.js?v=1e9173a3"></script>
+<script src="musik.js?v=1a6abf5a"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-/* Text- und Gesangserkennung im Browser, ohne den lokalen Server. Die Modelle lädt der Browser
+/* Text-, Gesangs- und Akkorderkennung im Browser, ohne den lokalen Server. Die Modelle lädt der Browser
    einmal von Hugging Face und behält sie. Die Musik verlässt das Gerät nicht. */
 window.PG = window.PG || {};
 
@@ -27,11 +27,16 @@ window.PG = window.PG || {};
       { name: "dur2bd", bytes: 2632 }, { name: "bd2dur", bytes: 4569 }]
   };
   NOTEN.bytes = NOTEN.dateien.reduce(function (n, d) { return n + d.bytes; }, 0);
+  // ChordNet aus ChordMini. Ob das Modell selbst frei ist, sagen die Autoren nicht ausdrücklich, darum nie ins Repo legen.
+  const AKKORDE = {
+    url: HF + "musetric/chordmini-onnx/resolve/8ab85fc0f61439900cd07ac21257a43eac57075c/chordnet.onnx", speicher: SPEICHER, bytes: 17080550
+  };
   const RECHENWERK = 27e6; // lib/*.wasm, kommt von der App-Seite
   let TEXT = AUF_PROZESSOR;
 
   function dateien(art) {
     if (art === "gesang") return [GESANG.url];
+    if (art === "akkorde") return [AKKORDE.url];
     if (art === "noten") return NOTEN.dateien.map(function (d) { return NOTEN.url + d.name + ".onnx"; });
     return TEXT.dateien.map(function (d) { return HF + TEXT.name + "/resolve/" + TEXT.fassung + "/onnx/" + d + ".onnx"; });
   }
@@ -64,7 +69,7 @@ window.PG = window.PG || {};
   }
 
   function arbeiter(signal, laden) {
-    const w = new Worker("erkenner-arbeiter.js?v=27b9e770", { type: "module" });
+    const w = new Worker("erkenner-arbeiter.js?v=7de78668", { type: "module" });
     const offen = {};
     let nummer = 0, anteil = null, abgebrochen = false;
     function alleAblehnen(fehler) { Object.keys(offen).forEach(function (n) { offen[n].nein(fehler); delete offen[n]; }); }
@@ -141,5 +146,14 @@ window.PG = window.PG || {};
     finally { a.ende(); }
   }
 
-  PG.Erkenner = { pruefen: pruefen, vorhanden: vorhanden, megabyte: megabyte, text: text, gesang: gesang, noten: noten };
+  // ton: das Lied, 22050 Hz mono. Ergebnis: { schritt: Sekunden je Bild, werte: je Bild 24 Wahrscheinlichkeiten (C-Dur bis h-Moll) }
+  async function akkorde(lied, signal, melden) {
+    behalten();
+    const a = arbeiter(signal, ladeMelder(AKKORDE, melden)), ton = Float32Array.from(lied);
+    a.beiAnteil(function (wert) { melden(wert, "rechnen"); });
+    try { return { schritt: 2048 / 22050, werte: await a.schicken({ art: "akkorde", ton: ton, modell: AKKORDE }, [ton.buffer]) }; }
+    finally { a.ende(); }
+  }
+
+  PG.Erkenner = { pruefen: pruefen, vorhanden: vorhanden, megabyte: megabyte, text: text, gesang: gesang, noten: noten, akkorde: akkorde };
 })(window.PG);
