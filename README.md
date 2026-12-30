@@ -44,12 +44,14 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   die Wörter, die Aufnahme liefert nur noch die Zeiten. Ein gleichbleibender Refrain genügt einmal.
   Mit Liedtext schneidet und benennt die App auch die Teile: Was sich im Text wiederholt, heißt Refrain.
   Wer einen Refrain markiert (Anfang und letzter Takt), bekommt die übrigen dazu gesucht.
+  Wird die Melodie herausgehört, prüft die App die Akkorde danach noch einmal ohne den Gesang. Von Hand gesetzte Takte bleiben.
   Die Sprache (Deutsch, Englisch, Französisch, Italienisch, Spanisch) erkennt sie selbst.
   Die Animation ist danach gleich synchron
 - **Mithören:** Dasselbe mit dem Ton eines anderen Browser-Tabs, zum Beispiel
   einem YouTube-Video, das dort einmal ganz abgespielt wird. Geht nur in Chrome und
   Edge am Computer. Livemusik nimmt „Mikrofon“ auf, das geht auch in Firefox (dort mit künstlichem Ton geprüft) und sollte
-  auf Tablets gehen. Die Akkorde werden dabei ungenauer. Der Ton bleibt im Arbeitsspeicher und
+  auf Tablets gehen. Die Akkorde werden dabei ungenauer. „Vorsingen“ schreibt eine einzelne Stimme ohne Begleitung auf: Melodie, Tempo, Taktart, Tonart und
+  dazu passende Akkorde. Der Ton bleibt im Arbeitsspeicher und
   wird beim Schließen des Fensters verworfen. Das Tempo gilt danach auch für das Video
   in der Animation. Es genügt, den Tab freizugeben. „Anderes Programm“ hört einem Musikprogramm zu, wenn der Browser für dessen Fenster Ton anbietet, sonst über den ganzen Bildschirm mit dem Ton des Computers. Beim Mitspielen läuft das Programm nicht mit, die Animation nimmt dann das Tempo ohne Musik. Ein Link ist freiwillig und darf zu jeder Seite führen, sie öffnet sich in einem neuen Tab. Wer einen YouTube-Link einfügt, findet das Video in der Animation schon vor, andere Seiten laufen nicht mit. Sekunde 0 ist der
   erste hörbare Ton: Beginnt ein Video still, stellt „Im Takt tippen“ (4 Takte) den
@@ -215,6 +217,7 @@ rhythmus.js                Rhythmusvorschläge für Schlaginstrumente
 liedtext.js                Eingefügten Liedtext am Gehörten ausrichten, Teile schneiden und benennen, Silben auf Noten legen
 silben.js                  Deutsche Wörter in Singsilben trennen
 melodie.js                 Gesungene Tonhöhe verfolgen und in Noten umsetzen
+vorsingen.js               Allein Gesungenes aufschreiben: Töne, Rhythmus, Tonart, Akkorde
 notenzeile.js              Notenbild (SVG): Melodie-Zeile und Druck in echten Noten
 klang.js                   Instrumentenklänge
 spieler.js                 Abspielleiste, Original mitlaufen lassen

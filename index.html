@@ -117,10 +117,11 @@
           <dt>Alles auf deinem Gerät</dt><dd>Die App rechnet im Browser. Deine Musik und deine Partituren werden nicht hochgeladen, die letzte Partitur merkt sich der Browser. Verbindungen nach außen gibt es nur, wenn du ein YouTube-Video lädst, Akkorde im Netz suchst oder ein Modell für Akkorde, Text oder Melodie lädst.</dd>
           <dt>Mithören</dt><dd>Chrome und Edge können den Ton eines anderen Tabs weitergeben, je nach Computer auch den eines Programms. Für Livemusik gibt es das Mikrofon, das geht auch in anderen Browsern, hört aber ungenauer. Was freigegeben wird, wählst du jedes Mal selbst. Das Bild wertet die App nicht aus, den Ton nimmt sie nur vorübergehend in den Arbeitsspeicher und verwirft ihn danach.</dd>
           <dt>Tempo und Taktart</dt><dd>Die App sucht die Stellen, an denen Töne neu einsetzen, und legt ein passendes Raster darüber. Die „1“ vermutet sie dort, wo Akkorde wechseln und der Bass einsetzt.</dd>
-          <dt>Akkorde</dt><dd>Der Klang wird in die zwölf Töne zerlegt und Schlag für Schlag mit den Mustern aller Dur- und Mollakkorde verglichen. Ähnlich klingende Stellen im Lied helfen einander aus. Ist ein Ergebnis knapp, steht beim Korrigieren ein ? am Takt. Auf Wunsch hört ein kleines KI-Modell (ChordNet) mit. Es zählt nur schwach und gibt vor allem bei knappen Stellen den Ausschlag.</dd>
+          <dt>Akkorde</dt><dd>Der Klang wird in die zwölf Töne zerlegt und Schlag für Schlag mit den Mustern aller Dur- und Mollakkorde verglichen. Ähnlich klingende Stellen im Lied helfen einander aus. Ist ein Ergebnis knapp, steht beim Korrigieren ein ? am Takt. Auf Wunsch hört ein kleines KI-Modell (ChordNet) mit. Es zählt nur schwach und gibt vor allem bei knappen Stellen den Ausschlag. Gesungene Töne klingen leicht wie eigene Akkorde. Trennt die App für die Melodie den Gesang ab, hört sie die Akkorde darum noch einmal ohne ihn.</dd>
           <dt>Tonart</dt><dd>Sie ergibt sich daraus, in welche Tonleiter die Akkorde am besten passen.</dd>
           <dt>Strophe und Refrain</dt><dd>Gleiche Akkordfolgen gelten als gleicher Teil. Mit Liedtext wird es genauer: Was sich wörtlich wiederholt, ist meist der Refrain.</dd>
           <dt>Liedtext und Melodie</dt><dd>Hier arbeitet künstliche Intelligenz: Whisper schreibt den Text mit, ein zweites Modell trennt den Gesang von der Begleitung, ein drittes (GAME) macht Noten daraus. Die Modelle werden einmal geladen und laufen dann auf deinem Gerät.</dd>
+          <dt>Vorsingen</dt><dd>Singt eine Stimme allein, fehlen Schlagzeug und Akkorde. Die App misst darum die Tonhöhe, teilt sie in einzelne Töne und sucht die Tonart und den einfachsten Rhythmus, der dazu passt. Die Akkorde sind ein Vorschlag, der die Melodie begleitet. Ist GAME schon geladen, hört es die Töne genauer.</dd>
           <dt>Abspielen</dt><dd>Die Instrumente sind keine Aufnahmen. Die App berechnet ihren Klang beim Spielen.</dd>
           <dt>Warum trotzdem Fehler?</dt><dd>In einer Aufnahme klingen Gesang, Schlagzeug und alle Instrumente gleichzeitig. Dur und Moll unterscheidet oft nur ein einziger Ton, und der geht darin leicht unter.</dd>
         </dl>
@@ -293,8 +294,10 @@
       <button type="button" id="musik-tab" class="knopf knopf-haupt">Tab auswählen</button>
       <button type="button" id="musik-programm" class="knopf">Anderes Programm</button>
       <button type="button" id="musik-mikro" class="knopf">Mikrofon</button>
+      <button type="button" id="musik-solo" class="knopf">Vorsingen</button>
       <small data-nur-tab>„Anderes Programm“ ist für Musikprogramme: Wähle das Fenster (es darf nicht minimiert sein) und schalte unten den Ton ein. Gibt es dort keinen Ton, nimm den ganzen Bildschirm mit Ton. Dann hört die App auch Benachrichtigungen.</small>
       <small>„Mikrofon“ ist für Livemusik: Stell das Gerät nah an das Instrument, spiel los und klick am Ende auf „Fertig gehört“. Die Akkorde werden ungenauer als sonst. Es hört auch Stimmen im Raum, sag also vorher Bescheid.</small>
+      <small>„Vorsingen“ ist für eine einzelne Stimme ohne Begleitung: Sing gleichmäßig, gern auf „na“, und klick am Ende auf „Fertig gesungen“. Die App schreibt die Melodie auf und schlägt Akkorde dazu vor.</small>
       <small>Der Ton wird nur auf diesem Gerät ausgewertet und beim Schließen dieses Fensters verworfen. Nutze nur Quellen, bei denen du das darfst: Die Regeln legt der jeweilige Dienst fest.</small>
       <details class="mehr" id="musik-link-feld" data-nur-tab>
         <summary>Link zum Lied einfügen <small>(freiwillig)</small></summary>
@@ -444,13 +447,14 @@
 <script src="notenzeile.js?v=e6777b12"></script>
 <script src="render.js?v=0d67404d"></script>
 <script src="print.js?v=4b6ce446"></script>
-<script src="script.js?v=818107df"></script>
-<script src="analyse.js?v=421e92f4"></script>
+<script src="script.js?v=5710a90c"></script>
+<script src="analyse.js?v=35c2f1a5"></script>
 <script src="melodie.js?v=58ddf811"></script>
+<script src="vorsingen.js?v=05276ce1"></script>
 <script src="liedtext.js?v=93413b70"></script>
 <script src="animation.js?v=047dc0c2"></script>
 <script src="spieler.js?v=fdcede3a"></script>
 <script src="erkenner.js?v=1e9173a3"></script>
-<script src="musik.js?v=7d9f1bab"></script>
+<script src="musik.js?v=848509f5"></script>
 </body>
 </html>

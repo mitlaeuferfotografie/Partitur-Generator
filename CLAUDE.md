@@ -117,6 +117,12 @@
   Code, Einstellungen und Doku und nennt die Modelldateien nicht. „MIT“ für das Modell sagt nur die Umwandlung `musetric/chordmini-onnx`. Trainiert ist es
   unter anderem mit Daten, die die Autoren selbst nicht weitergeben dürfen. Darum nicht ins Repo legen, solange die Autoren das nicht bestätigen, und die
   Namensnennung im Dialog behalten. Bestätigen sie es, kann die Datei ins Repo und das Häkchen entfallen.
+- Akkorde ohne Gesang (`ohneGesang` in `analyse.js`, 30.12.2026, Anlass „Ayelevi“: Em und Dm genau dort, wo H, G, E und A, F gesungen werden): Ist die Stimme für die
+  Melodie getrennt, zieht die App sie von der Aufnahme ab und hört die Akkorde neu (80 % Begleitung, 20 % ganze Aufnahme). Takte, Teile und von Hand gesetzte Takte
+  (`hand`) bleiben. Zwölf Lieder mit Noten 87,2 → 89,6 %, mit ChordNet 88,9 → 90,7 %, dabei verliert kein Lied mehr als einen Punkt. Ganz ohne die ganze Aufnahme
+  verlor eines vier bis sieben Punkte. „Ayelevi“ selbst ist nicht nachgemessen, es gab nur die Partitur.
+  Offen: Bei reinen Trommelstellen erfindet die App Akkorde (Handtrommeln klingen nach Es oder Fis). Der Anteil der stärksten Töne taugt nicht als Merkmal, er ist bei
+  gestimmten Trommeln höher als bei Musik.
 - Schlagmodell Beat This (kleine Fassung, 10 MB, MIT) am 29.12.2026 lokal getestet, nicht eingebaut. Zwölf Lieder mit Noten: Es hört denselben Puls wie
   die App oder dessen Hälfte. Die Akkorde fielen von 77,0 auf 71 bis 73 %, seine Taktanfänge brachten nichts (76 bis 77 %). Die Datei aus dem Netz
   (`songbird-models`) rechnet nur bis 300 Bilder (6 s) richtig, gemessen wurde darum in kurzen Stücken. Das große Modell ist nicht getestet.
@@ -156,6 +162,14 @@
   `data-nur-tab` ausgeblendet. Geprüft in Chrome und Firefox 162 mit künstlichem Ton, nicht mit echtem Mikrofon, nicht auf dem iPad. Nachgestellter Raumklang
   (Nachhall 0,35 und 0,7 s, Rauschen, wenig Bass) an zwölf Liedern mit Noten: 87 → 71 und 73 % ohne ChordNet, Tempo in zehn bzw. elf Liedern gleich.
   Der Hinweis auf Stimmen im Raum bleibt stehen.
+- Mikrofon und Tonuhr (gefunden am 30.12.2026): Bleibt der Lautsprecher 30 Sekunden still, spart Chrome Strom, und der AudioContext läuft zu langsam. Von 40 Sekunden
+  Aufnahme fehlten 5, danach stimmte kein Tempo mehr. Darum gibt das Worklet in `mikrofonStarten` 1e-6 statt 0 aus. Nicht entfernen, Aufnahmen immer über 30 Sekunden testen.
+- „Vorsingen“ (`vorsingen.js`, 30.12.2026, Anlass: ein vorgesungenes „Hänschen klein“ kam unbrauchbar heraus): Der Weg für Musik braucht Schlagzeug, Bass und Akkorde. Bei
+  einer Stimme allein lag er an zwölf nachgestellten Kinderliedern bei Akkorden und Tonart fast immer daneben, und die Melodie hängt daran. Der eigene Weg geht umgekehrt:
+  Töne, Tonart samt Stimmlage (fast fest), einfachster Rhythmus, Taktart, dann Akkorde aus `harmonie.js`. Gemessen an 36 nachgestellten Fassungen (ungenaue Töne und Zeiten, Atempausen,
+  Nachhall): Töne 96 %, Notenlängen 91 %, Taktart und „1“ 94 %, Tonart 100 %, Tempo 97 %, bei deutlich unsauberem Gesang 92, 82, 100 und 96, 100 und 88 %.
+  Die Stimme war künstlich, eine echte Aufnahme ohne Begleitung fehlte. An getrennten Stimmen aus vier Liedern mit Noten hört GAME mehr richtige Töne als die eigene
+  Suche (89, 66, 49 und 53 gegen 73, 43, 35 und 45 %), an künstlichen gleich viele. Darum nimmt „Vorsingen“ GAME, wenn es schon geladen ist, lädt es aber nicht eigens.
 - Lieder, die sofort bei 0 beginnen, verloren den ersten Takt (gefunden am 29.12.2026, trifft vor allem das Mithören, weil dort die Stille am Anfang wegfällt).
   `festesRaster` ergänzt den ersten Schlag nun. Künstliche Stücke in drei Tempi, 3/4 und 4/4: alle zehn Takte da, zwölf Lieder mit Noten und fünf Popsongs unverändert.
 - Vor jedem Commit, der Skripte oder `style.css` ändert, `node fassung.js` laufen lassen (28.12.2026). Es hängt Kennungen an die eingebundenen

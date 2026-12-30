@@ -28,8 +28,9 @@ window.PG = window.PG || {};
     await erkennen(function () { return A.dekodieren(neu); }, neu);
   }
 
-  // tonHolen: liefert die Aufnahme als Mono-Ton; klang: Datei zum Anhören, sonst wird sie aus dem Ton gebaut
-  async function erkennen(tonHolen, klang) {
+  // tonHolen: liefert die Aufnahme als Mono-Ton; klang: Datei zum Anhören, sonst wird sie aus dem Ton gebaut;
+  // solo: Es singt nur eine Stimme, siehe vorsingen.js
+  async function erkennen(tonHolen, klang, solo) {
     const nummer = ++lauf;
     $("musik-ergebnis").hidden = true;
     $("musik-ok").disabled = true;
@@ -43,9 +44,10 @@ window.PG = window.PG || {};
       if (nummer !== lauf) return;
       let klangAnteil = 0, modellAnteil = null;
       const balken = function () { if (nummer === lauf) $("musik-balken").value = modellAnteil === null ? klangAnteil : (klangAnteil + modellAnteil) / 2; };
-      const zweite = genauHoeren(toene, function (anteil) { modellAnteil = anteil; balken(); }); // läuft im Hintergrund mit
+      const zweite = solo ? null : genauHoeren(toene, function (anteil) { modellAnteil = anteil; balken(); }); // läuft im Hintergrund mit
       const m = await A.merkmale(toene, function (anteil) { klangAnteil = anteil; balken(); });
       m.modell = await zweite;
+      if (solo) m.solo = await soloHoeren(toene, nummer);
       if (nummer !== lauf) return;
       klangbild = m;
       ton = toene;
@@ -61,6 +63,20 @@ window.PG = window.PG || {};
     $("musik-balken").hidden = true;
   }
 
+  // Das Notenmodell hört genauer, wird hier aber nur genutzt, wenn es schon auf dem Gerät liegt.
+  async function soloHoeren(toene, nummer) {
+    let noten = null;
+    if (notenGehen && !fehlt.noten) {
+      abbruch = new AbortController();
+      try {
+        noten = await PG.Erkenner.noten(toene, abbruch.signal, function (anteil, art) {
+          if (nummer === lauf) ladeStand("Ich schreibe die Noten … " + Math.round(anteil * 100) + " %", anteil, art, false);
+        });
+      } catch (fehler) { /* dann sucht die App die Töne selbst */ }
+    }
+    return PG.Vorsingen.hoeren(toene, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; }, noten);
+  }
+
   // Zweite Meinung zu den Akkorden (ChordNet, siehe erkenner.js): Beim ersten Mal stimmt die Lehrkraft dem Laden zu, danach
   // läuft das Modell immer mit. Klappt es nicht, bleibt es bei der eigenen Erkennung.
   let genau = { geht: false, da: false }, genauGeprueft = null, genauAbbruch = null;
@@ -69,7 +85,7 @@ window.PG = window.PG || {};
   async function genauSuchen() {
     const geht = !(await PG.Erkenner.pruefen()).text;
     genau = { geht: geht, da: geht && await PG.Erkenner.vorhanden("akkorde") };
-    $("musik-genau").checked = false;
+    $("musik-genau").checked = $("musik-genau").disabled = false; // gesperrt bleibt es sonst nach einer Text- oder Melodieerkennung
     $("musik-genau-feld").querySelector("small").textContent = GENAU_HINWEIS;
     $("musik-genau-feld").hidden = !geht || genau.da;
   }
@@ -208,7 +224,7 @@ window.PG = window.PG || {};
     $("musik-balken").hidden = false;
     m.pegel = Math.max(spitze, m.pegel * 0.97);
     $("musik-balken").value = Math.min(1, m.pegel);
-    const text = "Ich höre zu … " + zeit + (m.flaeche === "mikrofon" ? ". Klick am Ende auf „Fertig gehört“." : ". Lass das Lied bis zum Ende laufen.");
+    const text = "Ich höre zu … " + zeit + (m.flaeche === "mikrofon" ? ". Klick am Ende auf „" + $("musik-tab").textContent + "“." : ". Lass das Lied bis zum Ende laufen.");
     if ($("musik-status").textContent !== text) {
       status(text);
       document.title = "● " + zeit + " Ich höre zu";
@@ -224,7 +240,8 @@ window.PG = window.PG || {};
   };
 
   // Livemusik. Der Ton läuft über einen AudioContext, damit es auch in Firefox und Safari geht.
-  async function mikrofonStarten() {
+  // solo: Es singt nur eine Stimme.
+  async function mikrofonStarten(solo) {
     aufraeumen();
     const nummer = ++lauf;
     datei = null;
@@ -238,8 +255,10 @@ window.PG = window.PG || {};
       kontext.resume();
       // Die Filter für Gespräche würden Musik als Störung entfernen.
       strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      // Nach 30 Sekunden Stille am Lautsprecher spart Chrome Strom, die Tonuhr läuft dann zu langsam und es fehlen Stücke der
+      // Aufnahme. Darum gibt das Programm einen unhörbar kleinen Wert aus.
       const programm = URL.createObjectURL(new Blob(['registerProcessor("mikro",class extends AudioWorkletProcessor{constructor(){super();this.puffer=new Float32Array(4096);this.n=0}'
-        + 'process(ein){const k=ein[0];if(k.length)for(let i=0;i<k[0].length;i++){let s=0;for(const x of k)s+=x[i];this.puffer[this.n++]=s/k.length;'
+        + 'process(ein,aus){for(const x of aus[0])x.fill(1e-6);const k=ein[0];if(k.length)for(let i=0;i<k[0].length;i++){let s=0;for(const x of k)s+=x[i];this.puffer[this.n++]=s/k.length;'
         + 'if(this.n===4096){this.port.postMessage(this.puffer);this.n=0}}return true}})'], { type: "text/javascript" }));
       try { await kontext.audioWorklet.addModule(programm); } finally { URL.revokeObjectURL(programm); }
       knoten = new AudioWorkletNode(kontext, "mikro");
@@ -254,15 +273,17 @@ window.PG = window.PG || {};
     }
     const m = zuhoeren(strom, { cancel: function () { kontext.close(); } }, "mikrofon");
     m.rate = kontext.sampleRate;
+    m.solo = solo;
+    if (solo) $("musik-tab").textContent = "Fertig gesungen";
     knoten.port.onmessage = function (e) {
       if (mithoeren === m) hinhoeren(m, e.data, kannTrennen ? new Int16Array(e.data.length) : null);
     };
     kontext.createMediaStreamSource(strom).connect(knoten);
-    knoten.connect(kontext.destination); // bleibt stumm, hält aber die Verarbeitung in Gang
-    status("Ich höre zu. Spiel jetzt los.");
+    knoten.connect(kontext.destination); // hält die Verarbeitung in Gang
+    status(solo ? "Ich höre zu. Sing jetzt los." : "Ich höre zu. Spiel jetzt los.");
   }
 
-  function knoepfeSperren(zu) { ["musik-tab", "musik-programm", "musik-mikro"].forEach(function (id) { $(id).disabled = zu; }); }
+  function knoepfeSperren(zu) { ["musik-tab", "musik-programm", "musik-mikro", "musik-solo"].forEach(function (id) { $(id).disabled = zu; }); }
 
   // Gemeinsamer Anfang für Tab, Programm und Mikrofon
   function zuhoeren(strom, leser, flaeche) {
@@ -282,7 +303,7 @@ window.PG = window.PG || {};
     knoepfeSperren(false);
     $("musik-tab").textContent = "Fertig gehört";
     $("musik-tab").hidden = false;
-    $("musik-programm").hidden = $("musik-mikro").hidden = true;
+    $("musik-programm").hidden = $("musik-mikro").hidden = $("musik-solo").hidden = true;
     document.title = "● Bereit zum Mithören";
     return m;
   }
@@ -316,7 +337,7 @@ window.PG = window.PG || {};
     mithoeren = null;
     $("musik-tab").textContent = "Tab auswählen";
     $("musik-tab").hidden = $("musik-programm").hidden = !KANN_MITHOEREN;
-    $("musik-mikro").hidden = !KANN_MIKROFON;
+    $("musik-mikro").hidden = $("musik-solo").hidden = !KANN_MIKROFON;
     knoepfeSperren(false);
     document.title = SEITENTITEL;
   }
@@ -339,7 +360,7 @@ window.PG = window.PG || {};
     // Sekunde 0 ist der erste hörbare Ton, damit das Video später zur Animation passt.
     const anfang = roh.findIndex(function (x) { return Math.abs(x) >= LEISE; });
     const schluss = roh.length - Math.max(0, m.still - m.rate), lied = roh.subarray(anfang, schluss);
-    if (lied.length < 10 * m.rate) { status("Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
+    if (lied.length < (m.solo ? 5 : 10) * m.rate) { status(m.solo ? "Das waren weniger als 5 Sekunden. Sing bitte das ganze Lied." : "Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
     for (let i = 0; i < lied.length; i++) spitze = Math.max(spitze, Math.abs(lied[i]));
     for (let i = 0; i < lied.length; i++) lied[i] *= 0.9 / spitze; // leise abgespielte Videos ausgleichen
     const stereo = seite && function () {
@@ -351,7 +372,7 @@ window.PG = window.PG || {};
       }
       return umrechnen([links, rechts], m.rate, 44100);
     };
-    erkennen(async function () { return (await umrechnen([lied], m.rate, A.RATE))[0]; }).then(function () {
+    erkennen(async function () { return (await umrechnen([lied], m.rate, A.RATE))[0]; }, null, m.solo).then(function () {
       if (ergebnis) stereoHolen = stereo;
       if (ergebnis && document.hidden) document.title = "✓ Fertig gehört";
     });
@@ -381,6 +402,16 @@ window.PG = window.PG || {};
   }
 
   function auswerten() {
+    if (klangbild.solo) ergebnis = PG.Vorsingen.auswerten(klangbild.solo, optionen);
+    else ausKlang();
+    von = 0;
+    bis = ergebnis.takte.length - 1;
+    gewaehlt = 0;
+    refrainAb = null;
+    zeichnen();
+  }
+
+  function ausKlang() {
     const e = A.auswerten(klangbild, optionen);
     const tonart = A.tonart(e.takte);
     ergebnis = {
@@ -390,11 +421,6 @@ window.PG = window.PG || {};
       })
     };
     typenVorschlagen(ergebnis.teile);
-    von = 0;
-    bis = ergebnis.takte.length - 1;
-    gewaehlt = 0;
-    refrainAb = null;
-    zeichnen();
   }
 
   // Ohne Text lässt sich nur raten, mit Text weiß es später PG.Liedtext.gliedern besser: erster wiederkehrender Teil = Strophe, zweiter = Refrain.
@@ -422,7 +448,8 @@ window.PG = window.PG || {};
   let gesang = null; // Verlauf der gesungenen Tonhöhe (melodie.js)
   let stimme = null; // die vom Lied getrennte Stimme in 22050 Hz
 
-  function melodieGewollt() { return !!$("musik-gesang").files[0] || kannTrennen && $("musik-melodie").checked; }
+  function solo() { return !!klangbild && !!klangbild.solo; } // dann steht die Melodie schon fest
+  function melodieGewollt() { return !solo() && (!!$("musik-gesang").files[0] || kannTrennen && $("musik-melodie").checked); }
   function textGewollt() { return !$("musik-text-feld").hidden && $("musik-text").checked; }
 
   // Der lokale Server ist schneller und hat Vorrang, sonst rechnet der Browser. Was bereitsteht, ist gleich
@@ -458,13 +485,13 @@ window.PG = window.PG || {};
   }
 
   function dauerZeigen() {
-    $("musik-nachweis").hidden = !(notenGehen && melodieGewollt());
-    $("musik-nachweis-trennen").hidden = !(trennWeg && $("musik-melodie").checked && !$("musik-gesang").files[0]);
+    $("musik-nachweis").hidden = !(notenGehen && melodieGewollt() || solo() && klangbild.solo.modell);
+    $("musik-nachweis-trennen").hidden = !(trennWeg && !solo() && $("musik-melodie").checked && !$("musik-gesang").files[0]);
     if (!textWeg && !trennWeg) {
       $("musik-dauer").textContent = warum;
       return;
     }
-    const eigene = !!$("musik-gesang").files[0], melodie = !!trennWeg && $("musik-melodie").checked;
+    const eigene = !!$("musik-gesang").files[0], melodie = !!trennWeg && !solo() && $("musik-melodie").checked;
     const anteil = (textGewollt() ? textWeg === "server" ? 0.4 : 0.55 : 0) + (eigene ? 0.35 : melodie ? trennWeg === "server" ? 1.2 : 1.5 : 0);
     const dauer = klangbild ? Math.max(1, Math.round(klangbild.dauer * anteil / 60)) : 0;
     const satz = !anteil ? "" : "Das dauert nach „Weiter“ ungefähr " + dauer + (dauer === 1 ? " Minute." : " Minuten.") + " Du kannst es dann auch überspringen.";
@@ -534,6 +561,8 @@ window.PG = window.PG || {};
       stimme = eigene ? await A.dekodieren(eigene) : await gesangTrennen();
       if (nummer !== lauf) return false;
       if (Math.abs(stimme.length / A.RATE - klangbild.dauer) > 4) throw new Error("Die Gesangsdatei ist nicht so lang wie das Lied. Gehört sie dazu?");
+      await akkordeOhneGesang(nummer);
+      if (nummer !== lauf) return false;
       const verlauf = await PG.Melodie.verlauf(stimme, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; });
       if (nummer !== lauf) return false;
       if (notenGehen) { verlauf.noten = await notenHoeren(); verlauf.grob = !verlauf.noten; }
@@ -548,6 +577,23 @@ window.PG = window.PG || {};
       status((fehler.message || "Die Melodieerkennung ist fehlgeschlagen.") + " „Weiter“ geht es ohne Melodie.");
       return false;
     }
+  }
+
+  // Sobald die Stimme getrennt ist, hört die App die Akkorde noch einmal ohne sie. Von Hand gesetzte Takte bleiben.
+  async function akkordeOhneGesang(nummer) {
+    if (klangbild.begleitung) return;
+    status("Ich höre die Akkorde noch einmal ohne den Gesang …");
+    const m = klangbild;
+    if (!await A.ohneGesang(m, ton, stimme, function (anteil) { if (nummer === lauf) $("musik-balken").value = anteil; }) || nummer !== lauf) return;
+    const e = A.auswerten(m, optionen), tonart = A.tonart(e.takte);
+    if (e.takte.length !== ergebnis.takte.length) return;
+    e.takte.forEach(function (neu, i) {
+      const alt = ergebnis.takte[i], text = A.taktText(neu.akkorde, tonart);
+      if (alt.hand) return;
+      if (alt.text !== text) ergebnis.neuGehoert = true;
+      alt.text = text;
+      alt.oder = neu.oder && neu.oder.map(function (a) { return A.taktText(a, tonart); });
+    });
   }
 
   function beschaeftigt(an) {
@@ -763,12 +809,13 @@ window.PG = window.PG || {};
     });
     liste.scrollTop = oben;
     $("musik-nachweis-akkorde").hidden = !klangbild.modell;
+    $("musik-melodie-feld").hidden = solo() || !trennWeg;
     $("musik-taktart").value = String(ergebnis.taktart);
     $("musik-tempo").textContent = Math.round(ergebnis.bpm) + (ergebnis.taktart === 6 ? " Achtel pro Minute" : " Schläge pro Minute");
     $("musik-halb").disabled = optionen.tempoFaktor === 0.5;
     $("musik-doppelt").disabled = optionen.tempoFaktor === 2;
     $("musik-tippen-weg").hidden = !getippt;
-    status((datei ? name : "Mitgehört (" + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt. Hör kurz hinein.");
+    status((datei ? name : (solo() ? "Vorgesungen (" : "Mitgehört (") + minuten(klangbild.dauer) + ")") + ": " + (bis - von + 1) + " Takte erkannt" + (solo() ? ", " + PG.Harmonie.TONARTEN[ergebnis.tonart] : "") + ". Hör kurz hinein.");
     $("musik-ok").disabled = false;
     dauerZeigen();
     const unsicher = ergebnis.takte.filter(function (t, i) { return t.oder && i >= von && i <= bis; }).length;
@@ -928,7 +975,7 @@ window.PG = window.PG || {};
   function tippenAnwenden(taktart) {
     const raster = klangbild.raster, vorher = optionen;
     try {
-      optionen = A.ausTippern(klangbild, getippt.zeiten, getippt.dauer, taktart);
+      optionen = solo() ? { tempoFaktor: 1, taktart: taktart, versatz: 0, tipper: getippt } : A.ausTippern(klangbild, getippt.zeiten, getippt.dauer, taktart);
       auswerten();
       geklickt = audio.currentTime;
       return true;
@@ -948,7 +995,7 @@ window.PG = window.PG || {};
   function tippenVerwerfen() {
     getippt = null;
     delete klangbild.raster;
-    neuAuswerten({ tempoFaktor: 1, taktart: 0, versatz: 0 });
+    neuAuswerten({ tempoFaktor: 1, taktart: 0, versatz: 0, tipper: null });
   }
 
   function akkordeSetzen() {
@@ -966,7 +1013,7 @@ window.PG = window.PG || {};
   // Gilt auch für die gleichen Teile. Was die Lehrkraft gesetzt oder bestätigt hat, ist nicht mehr unsicher.
   function taktSetzen(text) {
     const teil = teilVon(gewaehlt), k = gewaehlt - teil.start;
-    gleiche(teil).forEach(function (t) { Object.assign(ergebnis.takte[t.start + k], { text: text, oder: null }); });
+    gleiche(teil).forEach(function (t) { Object.assign(ergebnis.takte[t.start + k], { text: text, oder: null, hand: true }); });
     zeichnen();
   }
 
@@ -1124,7 +1171,8 @@ window.PG = window.PG || {};
   }
   $("musik-tab").addEventListener("click", function () { if (mithoeren) mithoerenBeenden(); else mithoerenStarten(false); });
   $("musik-programm").addEventListener("click", function () { mithoerenStarten(true); });
-  $("musik-mikro").addEventListener("click", mikrofonStarten);
+  $("musik-mikro").addEventListener("click", function () { mikrofonStarten(false); });
+  $("musik-solo").addEventListener("click", function () { mikrofonStarten(true); });
   $("musik-link-auf").addEventListener("click", seiteOeffnen);
   $("musik-link").addEventListener("keydown", function (e) {
     if (e.key === "Enter") { e.preventDefault(); seiteOeffnen(); }
@@ -1198,6 +1246,8 @@ window.PG = window.PG || {};
         text: alsText(gesetzt), taktart: ergebnis.taktart === 6 ? "6/8" : ergebnis.taktart + "/4", titel: liedtitel(),
         gesang: melodieGewollt() ? gesang : null, ende: bis + 1 < ergebnis.takte.length ? ergebnis.takte[bis + 1].zeit : ergebnis.ende,
         datei: datei, zeiten: zeiten, youtube: datei ? null : (linkLesen($("musik-link").value) || {}).youtube, programm: !datei && ausProgramm,
+        neuGehoert: !!ergebnis.neuGehoert,
+        solo: solo() ? { tonart: ergebnis.tonart, bpm: ergebnis.bpm, melodie: ergebnis.melodie.filter(function (n) { return n.start >= von * ergebnis.taktart; }).map(function (n) { return Object.assign({}, n, { start: n.start - von * ergebnis.taktart }); }) } : null,
         woerter: gesetzt && gesetzt.map(function (w) { return { text: w.text, schlag: w.schlag - von * ergebnis.taktart }; })
       });
     } else aufraeumen();

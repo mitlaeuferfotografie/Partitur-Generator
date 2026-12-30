@@ -868,7 +868,7 @@
       $("import-transponieren").value = "0";
     }
     $("import-hinweis").textContent = importMusik
-      ? (importMusik.woerter ? "Akkorde und Text sind herausgehört: Bitte prüfe sie." : "Die Akkorde sind herausgehört. Darunter kannst du den Liedtext schreiben.") + " Lass die Anzahl der Takte gleich, dann bleibt die Animation synchron."
+      ? (importMusik.woerter ? "Akkorde und Text sind herausgehört: Bitte prüfe sie." : (importMusik.solo ? "Die Akkorde sind ein Vorschlag, passend zu deiner Melodie." : "Die Akkorde sind herausgehört.") + " Darunter kannst du den Liedtext schreiben.") + (importMusik.neuGehoert ? " Einige Akkorde sind neu: Die App hat sie noch einmal ohne den Gesang gehört." : "") + " Lass die Anzahl der Takte gleich, dann bleibt die Animation synchron."
       : $("import-hinweis").dataset.text;
     $("import-zurueck").hidden = !importMusik;
     dialog.returnValue = "";
@@ -944,10 +944,18 @@
         // Ein Programm kann beim Mitspielen nicht mitlaufen, dann gilt das Tempo ohne Musik.
         : { quelle: importMusik.programm && !importMusik.youtube ? "metronom" : "youtube", mitgehoert: true, youtube: importMusik.youtube || "" },
         PG.Analyse.synchron(importMusik.zeiten, M.viertelProTakt(neu.taktart)));
+      if (importMusik.solo) { // Vorgesungenes wird nicht aufgehoben, darum läuft das Lied im gleichmäßigen Tempo.
+        Object.assign(neu.animation, { mitgehoert: false, bpm: Math.round(importMusik.solo.bpm), start: 0, anker: null });
+      }
       // zuerst die Silben, sie geben der Melodie den Rhythmus
       if (importMusik.woerter && neu.taktart === importMusik.taktart) PG.Import.silbenSetzen(neu, importMusik.woerter);
       if (importMusik.gesang && neu.taktart === importMusik.taktart) {
         ohneStimme = !PG.Melodie.eintragen(neu, importMusik.gesang, importMusik.zeiten.concat(importMusik.ende), Number($("import-transponieren").value));
+      }
+      if (importMusik.solo && neu.taktart === importMusik.taktart) {
+        const um = Number($("import-transponieren").value), t = importMusik.solo.tonart;
+        PG.Vorsingen.eintragen(neu, importMusik.solo.melodie, um);
+        neu.tonart = (t % 12 + um + 24) % 12 + (t > 11 ? 12 : 0);
       }
       if (importMusik.datei) PG.Animation.musikMerken(importMusik.datei);
       if (importMusik.youtube) PG.Animation.videoMerken(importMusik.youtube);

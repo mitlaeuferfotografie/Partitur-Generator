@@ -182,6 +182,24 @@ window.PG = window.PG || {};
     return { einsatz: e.alle, tief: e.tief, gesang: e.gesang, pegel: e.pegel, klang: t.klang, bass: t.bass, dauer: samples.length / RATE };
   }
 
+  // Gesungene Töne klingen für die Akkordsuche wie Akkorde. Ist die Stimme getrennt (stimme, 22050 Hz), zählt darum vor allem der
+  // Rest der Aufnahme. Legt m.begleitung an und liefert true, sobald die Stimme wirklich zur Aufnahme passt.
+  const OHNE_STIMME = 0.8;
+  async function ohneGesang(m, lied, stimme, melden) {
+    const n = Math.min(lied.length, stimme.length);
+    let mal = 0, laut = 0, leise = 0;
+    for (let i = 0; i < n; i++) { mal += lied[i] * stimme[i]; laut += lied[i] * lied[i]; leise += stimme[i] * stimme[i]; }
+    if (!(mal / Math.sqrt(laut * leise) > 0.2)) return false; // kein Gesang, oder die Datei ist verschoben
+    const rest = Float32Array.from(lied), faktor = mal / leise;
+    for (let i = 0; i < n; i++) rest[i] -= faktor * stimme[i];
+    const t = await tonhoehen(rest, melden);
+    const mischen = function (ganz, ohne) {
+      return ganz.map(function (c, i) { return ohne[i] ? c.map(function (x, k) { return (1 - OHNE_STIMME) * x + OHNE_STIMME * ohne[i][k]; }) : c; });
+    };
+    m.begleitung = { klang: mischen(m.klang, t.klang), bass: mischen(m.bass, t.bass) };
+    return true;
+  }
+
   // ==========================================================================
   // 2. Schläge
   // ==========================================================================
@@ -789,7 +807,10 @@ window.PG = window.PG || {};
     const tafel = vergleichen(taktklang), rund = schleife(tafel);
     const teile = rund ? aufSchleife(gliedern(tafel), rund, anzahl) : gliedern(tafel);
 
-    // Die zweite Meinung zählt erst nach dem Gliedern, die Teile bleiben davon unberührt.
+    // Begleitung ohne Gesang und zweite Meinung zählen erst nach dem Gliedern: Takte und Teile bleiben davon unberührt.
+    if (m.begleitung) {
+      spannen.forEach(function (s, i) { einzeln[i] = akkordPunkte(klangZwischen(m.begleitung.klang, s[0], s[1]), klangZwischen(m.begleitung.bass, s[0], s[1])); });
+    }
     if (m.modell) einzeln.forEach(function (p, i) { einzeln[i] = mitModell(p, m.modell, spannen[i][0], spannen[i][1]); });
 
     // Was sich wiederholt, wird gemeinsam gehört: Das mittelt Gesang und Geräusche heraus.
@@ -973,5 +994,5 @@ window.PG = window.PG || {};
     return n.join(" ");
   }
 
-  PG.Analyse = { RATE: RATE, ausTippern: ausTippern, spektrum: spektrum, pause: pause, merkmale: merkmale, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
+  PG.Analyse = { RATE: RATE, ausTippern: ausTippern, spektrum: spektrum, pause: pause, merkmale: merkmale, ohneGesang: ohneGesang, auswerten: auswerten, dekodieren: dekodieren, anlegen: anlegen, synchron: synchron, woerterAnlegen: woerterAnlegen, akkordName: akkordName, tonart: tonart, taktText: taktText };
 })();
