@@ -74,6 +74,9 @@
   Zwei Dinge halten die Tipper genau: Die geglättete Uhr muss beim Tippen in jedem Bild gefragt werden, sonst gleicht sie sich nicht ab, und die
   Verzögerung des Lautsprechers (`tonVerzug`) wird abgezogen. Ohne beides kamen die Töne bei „Shivers“ 42 bis 47 ms zu spät, danach 4 bis 5 ms.
   Bei mitgehörten Liedern darf ab jedem Takt getippt werden, es zählt der nächstliegende. Stimmt der Takt nicht, helfen „1 Takt früher/später“.
+  Welcher Schlag die „1“ ist (`ausTippern`, 30.12.2026, Anlass „Wo ist mein Teddy“: alle Tipper 0,3 s zu spät, die „1“ rückte einen Schlag weiter): Es zählt nicht mehr der
+  nächste Schlag. 0,1 s Verspätung gilt als normal, betonte Schläge haben Vorrang, der Lautsprecherverzug wird abgezogen. An 15 Stücken mit 0,25 und 0,3 s Verspätung
+  47 → 97 und 20 → 83 % richtig, bei 0,05 s zu früh bis 0,15 s zu spät unverändert (93 bis 100 %).
 - Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
   oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
   wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).
@@ -162,6 +165,10 @@
   `data-nur-tab` ausgeblendet. Geprüft in Chrome und Firefox 162 mit künstlichem Ton, nicht mit echtem Mikrofon, nicht auf dem iPad. Nachgestellter Raumklang
   (Nachhall 0,35 und 0,7 s, Rauschen, wenig Bass) an zwölf Liedern mit Noten: 87 → 71 und 73 % ohne ChordNet, Tempo in zehn bzw. elf Liedern gleich.
   Der Hinweis auf Stimmen im Raum bleibt stehen.
+- Lied vom Handy über das Mikrofon (30.12.2026, Anlass „Wo ist mein Teddy“: fis-Moll in fast jedem Takt). Nachgestellt an zwölf Liedern mit Noten (kaum etwas unter
+  550 Hz, Nachhall 0,3 s, Rauschen): Akkorde 87 → 56 %. Typisch ist die Mollparallele oder der Mollakkord eine Terz höher, weil der Bass fehlt und der Gesang hervortritt.
+  Bei zwei Liedern halbiert oder verschiebt sich das Tempo. `ohneGesang` hebt es auf 64 %, mit sauber getrennter Stimme gerechnet, also bestenfalls. Ohne Gewinn: Obertöne
+  in den Akkordmustern stärker (38 bis 53 %), Bass weglassen (56 %), ChordNet mit jedem Gewicht (52 bis 57 %), Klang ausgleichen (58 %).
 - Mikrofon und Tonuhr (gefunden am 30.12.2026): Bleibt der Lautsprecher 30 Sekunden still, spart Chrome Strom, und der AudioContext läuft zu langsam. Von 40 Sekunden
   Aufnahme fehlten 5, danach stimmte kein Tempo mehr. Darum gibt das Worklet in `mikrofonStarten` 1e-6 statt 0 aus. Nicht entfernen, Aufnahmen immer über 30 Sekunden testen.
 - „Vorsingen“ (`vorsingen.js`, 30.12.2026, Anlass: ein vorgesungenes „Hänschen klein“ kam unbrauchbar heraus): Der Weg für Musik braucht Schlagzeug, Bass und Akkorde. Bei

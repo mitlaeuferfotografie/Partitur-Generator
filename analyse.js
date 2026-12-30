@@ -885,6 +885,7 @@ window.PG = window.PG || {};
   // Im Takt getippt (Sekunden, je eine „1“; dauer: Länge eines Taktes): Tempo, Taktart und „1“ kommen vom Tippen, die
   // genauen Zeiten aus der Musik. Ersetzt das Raster in m und liefert die Optionen für auswerten.
   // taktart 0: 4/4, wenn die Einsätze nicht deutlich für 3/4 sprechen.
+  const TIPP_SPAET = 0.1, TIPP_BETONT = 0.1; // Sekunden
   function ausTippern(m, tipper, dauer, taktart) {
     const env = m.einsatz;
     const setzen = function (takt) {
@@ -905,13 +906,26 @@ window.PG = window.PG || {};
     let takt = taktart || (240 / dauer > 210 ? 2 : 4);
     setzen(takt);
     if (!taktart && takt === 4 && andereTeilung(m, 4) > ANDERS[4]) setzen(takt = 3);
-    const starts = taktweise(m, { taktart: takt }).takte.map(function (t) { return t.zeit; }), stimmen = new Array(takt).fill(0);
-    tipper.forEach(function (t) {
+    // Welcher Schlag ist die „1“? Getippt wird eher zu spät als zu früh, darum zählt nicht einfach der nächste Schlag, sondern auch, wie betont er ist.
+    const starts = taktweise(m, { taktart: takt }).takte.map(function (t) { return t.zeit; }), schlag = m.raster.schlag;
+    const lagen = tipper.map(function (t) {
       const davor = starts.filter(function (z) { return z <= t; }).pop();
-      const schlaege = Math.round((t - (davor === undefined ? starts[0] : davor)) / m.raster.schlag);
-      stimmen[((schlaege % takt) + takt) % takt]++;
+      return (t - (davor === undefined ? starts[0] : davor)) / schlag;
     });
-    return { tempoFaktor: 1, taktart: takt, versatz: stimmen.indexOf(Math.max.apply(null, stimmen)) };
+    const laut = Array.from({ length: takt }, function (_, k) {
+      return starts.reduce(function (s, z) {
+        const i = Math.round((z + k * schlag) / DT);
+        return s + [m.einsatz, m.tief].reduce(function (x, q) { return x + Math.max(q[i - 1] || 0, q[i] || 0, q[i + 1] || 0); }, 0);
+      }, 1e-6);
+    });
+    const kosten = laut.map(function (l, k) {
+      const daneben = lagen.reduce(function (s, x) {
+        const d = x - k - takt * Math.round((x - k) / takt);
+        return s + Math.abs(d * schlag - TIPP_SPAET);
+      }, 0) / lagen.length;
+      return daneben - TIPP_BETONT * Math.log(l);
+    });
+    return { tempoFaktor: 1, taktart: takt, versatz: kosten.indexOf(Math.min.apply(null, kosten)) };
   }
 
   function silbenzahl(wort) { return Math.max(1, (wort.toLowerCase().match(/[aeiouyäöü]+/g) || []).length); }

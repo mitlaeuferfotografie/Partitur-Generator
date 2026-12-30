@@ -988,7 +988,7 @@ window.PG = window.PG || {};
   }
 
   function tipp() {
-    tippen.push(audio.currentTime);
+    tippen.push(audio.currentTime - PG.Animation.tonVerzug());
     $("musik-tippzahl").textContent = tippen.length;
   }
 
