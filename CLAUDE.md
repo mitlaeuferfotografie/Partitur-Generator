@@ -160,6 +160,11 @@
 - Mithören: Nötig ist nur der freigegebene Tab, der Link ist freiwillig und eingeklappt. Er ist für jede Seite offen (`linkLesen` in `musik.js`, Wunsch vom 29.12.2026). Keinen Dienst fest einbinden und Spotify nirgends nennen: Es gibt
   keinen Ton heraus und verbietet das Auswerten. Der Hinweis „Nutze nur Quellen, bei denen du das darfst“ bleibt. YouTube wird am Namen der Seite erkannt,
   nicht nur am Muster der Adresse, sonst gälten fremde Links als YouTube-Video.
+- Stille am Videoanfang (30.12.2026, Anlass „Wo ist mein Teddy“: Die Partitur lief beim Mitspielen 1,15 s voraus, von der Lehrkraft nachgestellt): Bis dahin zählte die Aufnahme ab dem ersten
+  hörbaren Ton. Läuft ein Video mit Opus-Ton (so liefert YouTube ihn Chrome meist), ist der Ton schon ab dem Start nicht mehr exakt null, bei stehendem Video schon.
+  `vorlaufMerken` in `musik.js` hebt diese Stille auf. Gemessen in Chrome mit 0,95 s Stille: Start 0,949 statt 0,02 s. Bei AAC bleibt die Stille exakt null, dort gilt
+  weiter der erste hörbare Ton. Mit einem echten YouTube-Video ist es nicht geprüft. Nach dem Mithören bleibt der Takt auch bei einem anderen Link erhalten, das Tippen
+  übernimmt ein anderes Tempo nur bei mehr als 4 % Abweichung.
 - „Anderes Programm“ beim Mithören (`FREIGABE` in `musik.js`, Wunsch vom 29.12.2026): Welche Programme laufen, verrät der Browser nicht, ausgesucht wird
   nur in seinem Freigabefenster. Ob Chrome unter Windows den Ton eines einzelnen Fensters liefert (`windowAudio`, seit Chrome 141), ist nicht dokumentiert.
   Mit VLC hat es bei der Lehrkraft in Chrome geklappt (29.12.2026), ob über das Fenster oder den ganzen Bildschirm, ist nicht festgehalten.

@@ -655,7 +655,7 @@ window.PG = window.PG || {};
 
   // Trägt Video oder Datei beim Lied ein. Ergebnis: Sind Tempo und Start dafür schon bekannt?
   function videoEintragen(a, id) {
-    const bekannt = a.youtube === id || (a.mitgehoert && !a.youtube);
+    const bekannt = a.youtube === id || a.mitgehoert; // nach dem Mithören ist es wohl dasselbe Lied, sonst merkt es das Tippen
     if (!bekannt) tempoVergessen(a);
     a.quelle = "youtube";
     a.youtube = videoFrei = id;
@@ -868,6 +868,12 @@ window.PG = window.PG || {};
       const plan = zeitplan(a, stueck.vpt, stueck.auftakt);
       // Beginnt das Lied sofort, ist Takt 1 beim Tippen schon vorbei. Darum zählt der Takt, der am nächsten liegt.
       const erster = Math.max(0, Math.round((plan.schlag(zeiten[0]) - stueck.auftakt) / stueck.vpt));
+      if (zeiten.length > 3 && Math.abs(ergebnis.bpm / a.bpm - 1) > 0.04) { // eine andere Aufnahme des Liedes
+        const zurueck = erster * stueck.vpt * 60 / ergebnis.bpm;
+        Object.assign(a, ergebnis, { mitgehoert: false });
+        versetzen(a, -zurueck);
+        return "Dieses Video hat ein anderes Tempo: " + M.schlaegeText(taktart, a.bpm) + " pro Minute.";
+      }
       versetzen(a, verschiebungAusTippen(zeiten, function (k) { return plan.zeit(stueck.auftakt + (erster + k) * stueck.vpt); }));
       return "Passt: Der Start ist eingestellt.";
     }

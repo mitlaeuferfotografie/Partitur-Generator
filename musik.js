@@ -211,10 +211,31 @@ window.PG = window.PG || {};
 
   function minuten(sekunden) { return Math.floor(sekunden / 60) + ":" + String(Math.floor(sekunden % 60)).padStart(2, "0"); }
 
+  // Läuft ein Video, das still beginnt, ist der Ton meist schon nicht mehr genau null (Tonformat Opus). Diese Stille gehört zum
+  // Video und zählt mit, sonst liefe die Partitur beim Mitspielen voraus. Steht das Video noch, kommen nur Nullen.
+  const VORLAUF = 20; // Sekunden; länger ist es ein Grundrauschen
+  function vorlaufMerken(m, stueck, seite, spitze) {
+    if (m.flaeche !== "browser" || m.rauscht) return;
+    m.nullen = spitze ? 0 : m.nullen + stueck.length;
+    if (m.nullen > 0.3 * m.rate) m.vorlauf = [];
+    else if (spitze || m.vorlauf.length) m.vorlauf.push({ stueck: stueck, seite: seite });
+    if (m.vorlauf.length * stueck.length > VORLAUF * m.rate) {
+      m.rauscht = true;
+      m.vorlauf = [];
+    }
+  }
+
   function hinhoeren(m, stueck, seite) {
     let spitze = 0;
     for (let i = 0; i < stueck.length; i++) spitze = Math.max(spitze, Math.abs(stueck[i]));
-    if (!m.laenge && spitze < LEISE) return; // Das Lied hat noch nicht begonnen.
+    if (!m.laenge) {
+      if (spitze < LEISE) { vorlaufMerken(m, stueck, seite, spitze); return; } // Das Lied hat noch nicht begonnen.
+      m.vorlauf.forEach(function (v) {
+        m.stuecke.push(v.stueck);
+        m.seiten.push(v.seite);
+        m.laenge += v.stueck.length;
+      });
+    }
     m.zuletzt = performance.now();
     m.stuecke.push(stueck);
     m.seiten.push(seite);
@@ -287,7 +308,7 @@ window.PG = window.PG || {};
 
   // Gemeinsamer Anfang für Tab, Programm und Mikrofon
   function zuhoeren(strom, leser, flaeche) {
-    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], seiten: [], laenge: 0, still: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0, flaeche: flaeche };
+    const m = mithoeren = { strom: strom, leser: leser, stuecke: [], seiten: [], laenge: 0, still: 0, vorlauf: [], nullen: 0, rate: 0, ende: null, zuletzt: 0, pegel: 0, flaeche: flaeche };
     ausProgramm = flaeche !== "browser"; // Auch über „Anderes Programm“ lässt sich ein Tab wählen.
     const seit = performance.now();
     m.wache = setInterval(function () { // falls bei Stille gar keine Daten mehr kommen
@@ -357,8 +378,8 @@ window.PG = window.PG || {};
       if (seite && m.seiten[i]) seite.set(m.seiten[i], n);
       n += s.length;
     });
-    // Sekunde 0 ist der erste hörbare Ton, damit das Video später zur Animation passt.
-    const anfang = roh.findIndex(function (x) { return Math.abs(x) >= LEISE; });
+    // Sekunde 0 ist der Start des Videos, sonst der erste hörbare Ton, damit das Video später zur Animation passt.
+    const anfang = roh.findIndex(function (x) { return m.vorlauf.length ? x !== 0 : Math.abs(x) >= LEISE; });
     const schluss = roh.length - Math.max(0, m.still - m.rate), lied = roh.subarray(anfang, schluss);
     if (lied.length < (m.solo ? 5 : 10) * m.rate) { status(m.solo ? "Das waren weniger als 5 Sekunden. Sing bitte das ganze Lied." : "Das waren weniger als 10 Sekunden. Spiel bitte das ganze Lied ab."); return; }
     for (let i = 0; i < lied.length; i++) spitze = Math.max(spitze, Math.abs(lied[i]));

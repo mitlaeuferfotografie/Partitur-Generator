@@ -55,7 +55,7 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   dazu passende Akkorde. Der Ton bleibt im Arbeitsspeicher und
   wird beim Schließen des Fensters verworfen. Das Tempo gilt danach auch für das Video
   in der Animation. Es genügt, den Tab freizugeben. „Anderes Programm“ hört einem Musikprogramm zu, wenn der Browser für dessen Fenster Ton anbietet, sonst über den ganzen Bildschirm mit dem Ton des Computers. Beim Mitspielen läuft das Programm nicht mit, die Animation nimmt dann das Tempo ohne Musik. Ein Link ist freiwillig und darf zu jeder Seite führen, sie öffnet sich in einem neuen Tab. Wer einen YouTube-Link einfügt, findet das Video in der Animation schon vor, andere Seiten laufen nicht mit. Sekunde 0 ist der
-  erste hörbare Ton: Beginnt ein Video still, stellt „Im Takt tippen“ (4 Takte) den
+  Start des Videos, auch wenn es still beginnt. Verrät der Ton den Start nicht, ist es der erste hörbare Ton. Dann stellt „Im Takt tippen“ (4 Takte) den
   Start ein. Hängt das Video länger als 5 Sekunden, endet das Mithören
 - Bausteine (Intro, Strophe, Refrain, Zwischenteil, Outro) mit Länge in Takten,
   mehreren Textstrophen und freiem Ablauf; Taktarten 2/4, 3/4, 4/4, Auftakt
