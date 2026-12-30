@@ -116,7 +116,7 @@
         <dl>
           <dt>Alles auf deinem Gerät</dt><dd>Die App rechnet im Browser. Deine Musik und deine Partituren werden nicht hochgeladen, die letzte Partitur merkt sich der Browser. Verbindungen nach außen gibt es nur, wenn du ein YouTube-Video lädst, Akkorde im Netz suchst oder ein Modell für Akkorde, Text oder Melodie lädst.</dd>
           <dt>Mithören</dt><dd>Chrome und Edge können den Ton eines anderen Tabs weitergeben, je nach Computer auch den eines Programms. Für Livemusik gibt es das Mikrofon, das geht auch in anderen Browsern, hört aber ungenauer. Was freigegeben wird, wählst du jedes Mal selbst. Das Bild wertet die App nicht aus, den Ton nimmt sie nur vorübergehend in den Arbeitsspeicher und verwirft ihn danach.</dd>
-          <dt>Tempo und Taktart</dt><dd>Die App sucht die Stellen, an denen Töne neu einsetzen, und legt ein passendes Raster darüber. Die „1“ vermutet sie dort, wo Akkorde wechseln und der Bass einsetzt.</dd>
+          <dt>Tempo und Taktart</dt><dd>Die App sucht die Stellen, an denen Töne neu einsetzen, und legt ein passendes Raster darüber. Die „1“ vermutet sie dort, wo Akkorde wechseln und der Bass einsetzt. Bei Synkopen landet das Raster leicht zwischen den Schlägen. Wechselt der Klang dort stärker, rückt sie es um eine Achtel.</dd>
           <dt>Akkorde</dt><dd>Der Klang wird in die zwölf Töne zerlegt und Schlag für Schlag mit den Mustern aller Dur- und Mollakkorde verglichen. Ähnlich klingende Stellen im Lied helfen einander aus. Ist ein Ergebnis knapp, steht beim Korrigieren ein ? am Takt. Auf Wunsch hört ein kleines KI-Modell (ChordNet) mit. Es zählt nur schwach und gibt vor allem bei knappen Stellen den Ausschlag. Gesungene Töne klingen leicht wie eigene Akkorde. Trennt die App für die Melodie den Gesang ab, hört sie die Akkorde darum noch einmal ohne ihn.</dd>
           <dt>Tonart</dt><dd>Sie ergibt sich daraus, in welche Tonleiter die Akkorde am besten passen.</dd>
           <dt>Strophe und Refrain</dt><dd>Gleiche Akkordfolgen gelten als gleicher Teil. Mit Liedtext wird es genauer: Was sich wörtlich wiederholt, ist meist der Refrain.</dd>
@@ -325,6 +325,7 @@
         <button type="button" id="musik-tippen" class="knopf knopf-klein" title="Tempo und Taktanfang selbst vorgeben">Im Takt tippen</button>
         <button type="button" id="musik-tippen-weg" class="knopf knopf-klein" hidden>Tippen verwerfen</button>
         <label class="haken"><input type="checkbox" id="musik-klick" checked> Klick hören</label>
+        <label class="haken" title="Spielt die eingetragenen Akkorde zum Original"><input type="checkbox" id="musik-mitklang"> Akkorde hören</label>
       </div>
       <button type="button" id="musik-tippfeld" class="tippfeld tippfeld-klein" hidden>Bei jeder „1“ hier tippen<span id="musik-tippzahl">0</span></button>
       <div class="musik-werkzeug">
@@ -448,13 +449,13 @@
 <script src="render.js?v=0d67404d"></script>
 <script src="print.js?v=4b6ce446"></script>
 <script src="script.js?v=5710a90c"></script>
-<script src="analyse.js?v=331ab986"></script>
+<script src="analyse.js?v=ac31d81a"></script>
 <script src="melodie.js?v=58ddf811"></script>
 <script src="vorsingen.js?v=05276ce1"></script>
 <script src="liedtext.js?v=93413b70"></script>
 <script src="animation.js?v=047dc0c2"></script>
 <script src="spieler.js?v=fdcede3a"></script>
 <script src="erkenner.js?v=1e9173a3"></script>
-<script src="musik.js?v=3e6d088d"></script>
+<script src="musik.js?v=7dcc9b4a"></script>
 </body>
 </html>

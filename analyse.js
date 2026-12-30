@@ -694,8 +694,31 @@ window.PG = window.PG || {};
         const bpm = gehoert.bpm * (gehoert.taktart === 3 ? 4 / 3 : 3 / 4);
         setzen(messen(m.raster.fest ? festesRaster(m.einsatz, bpm) : freiesRaster(m.einsatz, bpm)));
       }
+      if (klangZwischenSchlaegen(m) > ZWISCHEN) m.raster = halbVersetzt(m);
     }
     return taktweise(m, optionen);
+  }
+
+  // Bei Synkopen (Betonung auf 1, 2und, 4und) sitzt das Raster manchmal auf den Achteln zwischen den Schlägen.
+  function halbVersetzt(m) {
+    const alt = m.raster, z = alt.zeiten;
+    const zeiten = z.map(function (t, i) { return t + (i + 1 < z.length ? z[i + 1] - t : alt.schlag) / 2; });
+    if (zeiten[0] >= alt.schlag) zeiten.unshift(zeiten[0] - alt.schlag);
+    return Object.assign({}, alt, { zeiten: zeiten, staerke: zeiten.map(function (t) { return m.tief[Math.round(t / DT)] || 0; }) });
+  }
+
+  // Akkorde wechseln eher auf den Schlägen als dazwischen. Über 1: Der Klang ändert sich zwischen den Schlägen stärker.
+  const ZWISCHEN = 1.15;
+  function klangZwischenSchlaegen(m) {
+    const z = m.raster.zeiten, halb = m.raster.schlag / 2;
+    const eins = m.klang.map(function (c) { const n = Math.hypot.apply(null, c) || 1; return c.map(function (x) { return x / n; }); });
+    const wechsel = function (t) { return 1 - aehnlich(normiert(klangZwischen(eins, t - halb, t)), normiert(klangZwischen(eins, t, t + halb))); };
+    let auf = 1e-6, dazwischen = 0;
+    for (let i = 1; i + 2 < z.length; i++) {
+      auf += wechsel(z[i]);
+      dazwischen += wechsel((z[i] + z[i + 1]) / 2);
+    }
+    return dazwischen / auf;
   }
 
   // Ein gleich langer Takt lässt sich in drei oder in vier Schläge teilen. Synkopen wie 3+3+2 klingen für die
@@ -885,7 +908,7 @@ window.PG = window.PG || {};
   // Im Takt getippt (Sekunden, je eine „1“; dauer: Länge eines Taktes): Tempo, Taktart und „1“ kommen vom Tippen, die
   // genauen Zeiten aus der Musik. Ersetzt das Raster in m und liefert die Optionen für auswerten.
   // taktart 0: 4/4, wenn die Einsätze nicht deutlich für 3/4 sprechen.
-  const TIPP_SPAET = 0.1, TIPP_BETONT = 0.1; // Sekunden
+  const TIPP_SPAET = 0.03, TIPP_BETONT = 0.1; // Sekunden
   function ausTippern(m, tipper, dauer, taktart) {
     const env = m.einsatz;
     const setzen = function (takt) {
@@ -906,26 +929,32 @@ window.PG = window.PG || {};
     let takt = taktart || (240 / dauer > 210 ? 2 : 4);
     setzen(takt);
     if (!taktart && takt === 4 && andereTeilung(m, 4) > ANDERS[4]) setzen(takt = 3);
-    // Welcher Schlag ist die „1“? Getippt wird eher zu spät als zu früh, darum zählt nicht einfach der nächste Schlag, sondern auch, wie betont er ist.
-    const starts = taktweise(m, { taktart: takt }).takte.map(function (t) { return t.zeit; }), schlag = m.raster.schlag;
-    const lagen = tipper.map(function (t) {
-      const davor = starts.filter(function (z) { return z <= t; }).pop();
-      return (t - (davor === undefined ? starts[0] : davor)) / schlag;
-    });
-    const laut = Array.from({ length: takt }, function (_, k) {
-      return starts.reduce(function (s, z) {
-        const i = Math.round((z + k * schlag) / DT);
-        return s + [m.einsatz, m.tief].reduce(function (x, q) { return x + Math.max(q[i - 1] || 0, q[i] || 0, q[i + 1] || 0); }, 0);
-      }, 1e-6);
-    });
-    const kosten = laut.map(function (l, k) {
-      const daneben = lagen.reduce(function (s, x) {
-        const d = x - k - takt * Math.round((x - k) / takt);
-        return s + Math.abs(d * schlag - TIPP_SPAET);
-      }, 0) / lagen.length;
-      return daneben - TIPP_BETONT * Math.log(l);
-    });
-    return { tempoFaktor: 1, taktart: takt, versatz: kosten.indexOf(Math.min.apply(null, kosten)) };
+    // Welcher Schlag ist die „1“? Es zählt, wie nah die Tipper liegen und wie betont er ist. Treffen die Tipper
+    // zwischen die Schläge, rückt das Raster um eine halbe Schlaglänge (siehe halbVersetzt).
+    const pruefen = function () {
+      const starts = taktweise(m, { taktart: takt }).takte.map(function (t) { return t.zeit; }), schlag = m.raster.schlag;
+      const kosten = Array.from({ length: takt }, function (_, k) {
+        const laut = starts.reduce(function (s, z) {
+          const i = Math.round((z + k * schlag) / DT);
+          return s + [m.einsatz, m.tief].reduce(function (x, q) { return x + Math.max(q[i - 1] || 0, q[i] || 0, q[i + 1] || 0); }, 0);
+        }, 1e-6) / starts.length;
+        return tipper.reduce(function (s, t) {
+          const davor = starts.filter(function (z) { return z <= t; }).pop(), x = (t - (davor === undefined ? starts[0] : davor)) / schlag - k;
+          return s + Math.abs((x - takt * Math.round(x / takt)) * schlag - TIPP_SPAET);
+        }, 0) / tipper.length - TIPP_BETONT * Math.log(laut);
+      });
+      const wert = Math.min.apply(null, kosten);
+      return { wert: wert, versatz: kosten.indexOf(wert) };
+    };
+    let best = pruefen();
+    if (takt !== 6) {
+      const gerade = m.raster;
+      m.raster = halbVersetzt(m);
+      const versetzt = pruefen();
+      if (versetzt.wert < best.wert) best = versetzt;
+      else m.raster = gerade;
+    }
+    return { tempoFaktor: 1, taktart: takt, versatz: best.versatz };
   }
 
   function silbenzahl(wort) { return Math.max(1, (wort.toLowerCase().match(/[aeiouyäöü]+/g) || []).length); }

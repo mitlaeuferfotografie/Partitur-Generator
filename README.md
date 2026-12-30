@@ -39,6 +39,7 @@ kein Kreuz. Die Abspielleiste sitzt unten.
   aus einer eigenen Aufnahme herausgehört, lassen sich anhören und korrigieren.
   Takte mit unsicherem Akkord tragen dort ein „?“ und bringen zwei Vorschläge mit.
   Sind Tempo oder „1“ falsch, reicht „Im Takt tippen“: vier bis acht Takte auf jede „1“ tippen.
+  „Akkorde hören“ spielt die eingetragenen Akkorde zum Original, so fallen falsche auf.
   Auch Liedtext und gesungene Melodie hört die App heraus, im Browser oder schneller mit dem
   lokalen Server (siehe unten). Wer den Liedtext hat, fügt ihn im selben Dialog ein: Dann stimmen
   die Wörter, die Aufnahme liefert nur noch die Zeiten. Ein gleichbleibender Refrain genügt einmal.

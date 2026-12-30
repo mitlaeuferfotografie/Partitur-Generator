@@ -74,9 +74,13 @@
   Zwei Dinge halten die Tipper genau: Die geglättete Uhr muss beim Tippen in jedem Bild gefragt werden, sonst gleicht sie sich nicht ab, und die
   Verzögerung des Lautsprechers (`tonVerzug`) wird abgezogen. Ohne beides kamen die Töne bei „Shivers“ 42 bis 47 ms zu spät, danach 4 bis 5 ms.
   Bei mitgehörten Liedern darf ab jedem Takt getippt werden, es zählt der nächstliegende. Stimmt der Takt nicht, helfen „1 Takt früher/später“.
-  Welcher Schlag die „1“ ist (`ausTippern`, 30.12.2026, Anlass „Wo ist mein Teddy“: alle Tipper 0,3 s zu spät, die „1“ rückte einen Schlag weiter): Es zählt nicht mehr der
-  nächste Schlag. 0,1 s Verspätung gilt als normal, betonte Schläge haben Vorrang, der Lautsprecherverzug wird abgezogen. An 15 Stücken mit 0,25 und 0,3 s Verspätung
-  47 → 97 und 20 → 83 % richtig, bei 0,05 s zu früh bis 0,15 s zu spät unverändert (93 bis 100 %).
+  Raster zwischen den Schlägen (30.12.2026, Anlass „Wo ist mein Teddy“, Betonung auf 1, 2und, 4und): Das Raster saß auf den Achteln dazwischen, darum lag jede getippte
+  „1“ 0,3 s daneben. Das ist keine Verspätung beim Tippen (so stand es hier zuerst). Tippen: `ausTippern` prüft auch das um eine halbe Schlaglänge versetzte Raster
+  (`halbVersetzt`), an fünf künstlichen Synkopen-Stücken 0 → 100 % richtig, an 15 anderen 90 bis 100 %, solange die Tipper höchstens 0,15 s danebenliegen.
+  Automatik: `klangZwischenSchlaegen` vergleicht, ob der Klang zwischen den Schlägen stärker wechselt als darauf. Über 1,15 rückt das Raster. „Teddy“ liegt bei 1,20
+  (Ausschnitte 1,09 bis 1,37), 54 andere Aufnahmen (18 Lieder, zwölf auch mit Raum- und Handyklang) bei höchstens 1,11 („Shivers“), kein Fehlalarm. Die „1“ sitzt bei
+  „Teddy“ dann ohne Tippen auf 0,04 s genau. Es gab nur dieses eine echte Beispiel, bei weiteren die Grenze nachprüfen. Werden Akkorde synkopisch vorgezogen, greift es nicht.
+- „Akkorde hören“ beim Korrigieren (`akkordeMitspielen` in `musik.js`, Wunsch vom 30.12.2026): spielt die eingetragenen Akkorde zum Original, das dabei auf 60 % leiser wird.
 - Tonart: Automatisch ist kaum mehr zu holen (28.12.2026, 22 Lieder). Ohne Gewinn getestet: Vorzeichen aus Klang, Bass, Gesang
   oder Akkordtönen zählen, Dominante–Grundakkord, Schlussakkord, Liedanfang stärker werten, alles zusammen. Etliche Lieder
   wechseln die Tonart oder liegen zwischen Dur und Moll. Darum stehen die nächsten drei Tonarten im Menü oben (`weitereTonarten`).

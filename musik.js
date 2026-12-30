@@ -876,7 +876,8 @@ window.PG = window.PG || {};
     if (an) {
       if (audio.currentTime >= ergebnis.ende) audio.currentTime = ergebnis.takte[gewaehlt].zeit;
       PG.Animation.klangwerk();
-      geklickt = audio.currentTime;
+      geklickt = audio.currentTime - 0.01;
+      lautstaerke();
       audio.play();
       cancelAnimationFrame(bild);
       mitlaufen();
@@ -884,9 +885,13 @@ window.PG = window.PG || {};
     $("musik-spielen").textContent = an ? "❚❚ Pause" : "▶ Anhören";
   }
 
+  // Neben den Akkorden tritt das Original etwas zurück.
+  function lautstaerke() { if (audio) audio.volume = $("musik-mitklang").checked && !tippen ? 0.6 : 1; }
+
   function mitlaufen() {
     if (!audio || audio.paused) {
       $("musik-spielen").textContent = "▶ Anhören";
+      mitklangAus();
       if (tippen) tippenBeenden(); // Lied zu Ende oder angehalten
       return;
     }
@@ -912,10 +917,52 @@ window.PG = window.PG || {};
         if (x.zeit > geklickt && x.zeit <= t + 0.12) PG.Animation.klickIn(x.zeit - t);
       });
     }
+    if ($("musik-mitklang").checked) akkordeMitspielen(geklickt, t);
     geklickt = Math.max(geklickt, t + 0.12);
   }
 
+  // Die eingetragenen Akkorde klingen zum Original: So hört man, wo einer nicht passt.
+  let mitklang = null; // Ausgang der gerade klingenden Akkorde
+
+  function akkordeMitspielen(ab, t) {
+    const takte = ergebnis.takte, vpt = ergebnis.taktart, faellig = [];
+    takte.forEach(function (x, i) {
+      const ende = i + 1 < takte.length ? takte[i + 1].zeit : ergebnis.ende;
+      if (ende <= ab || x.zeit > t + 0.12) return;
+      const schlag = (ende - x.zeit) / vpt;
+      for (let v = 0; v < vpt; v++) {
+        const zeit = x.zeit + v * schlag;
+        if (zeit > ab && zeit <= t + 0.12) faellig.push({ takt: i, v: v, zeit: zeit, schlag: schlag });
+      }
+    });
+    if (!faellig.length) return;
+    const klang = PG.Klang.werk(), schlaege = PG.Harmonie.ausTakten(takte.map(function (x) { return x.text; }), takte.length, vpt);
+    if (!mitklang) {
+      mitklang = klang.ctx.createGain();
+      mitklang.connect(klang.toene);
+    }
+    faellig.forEach(function (f) {
+      const da = schlaege.slice(f.takt * vpt, (f.takt + 1) * vpt), a = da[f.v];
+      const gleich = function (b) { return b && a && b.grund === a.grund && b.toene.join() === a.toene.join(); };
+      if (!a || (f.v && gleich(da[f.v - 1]))) return;
+      let lang = 1;
+      while (f.v + lang < vpt && gleich(da[f.v + lang])) lang++;
+      // Grundton als Bass, der Dreiklang in enger Lage um das mittlere C
+      const toene = [36 + a.grund + (a.grund < 4 ? 12 : 0)].concat(a.toene.map(function (h) { return 55 + (a.grund + h + 5) % 12; }));
+      PG.Klang.spielen({ ctx: klang.ctx, toene: mitklang }, { instrument: "keyboard", toene: toene, dauer: lang, stopp: true, melodie: true }, klang.ctx.currentTime + Math.max(0, f.zeit - t), f.schlag);
+    });
+  }
+
+  function mitklangAus() {
+    if (!mitklang) return;
+    const alt = mitklang;
+    mitklang = null;
+    alt.gain.setTargetAtTime(0, PG.Klang.werk().ctx.currentTime, 0.03);
+    setTimeout(function () { alt.disconnect(); }, 400);
+  }
+
   function springen(takt) {
+    mitklangAus();
     audio.currentTime = Math.max(0, ergebnis.takte[takt].zeit);
     geklickt = audio.currentTime - 0.01;
   }
@@ -1194,6 +1241,10 @@ window.PG = window.PG || {};
     if (!tippen || e.key !== " ") return;
     e.preventDefault();
     if (!e.repeat) tipp();
+  });
+  $("musik-mitklang").addEventListener("change", function () {
+    lautstaerke();
+    if (!this.checked) mitklangAus();
   });
   $("musik-eins").addEventListener("click", function () { neuAuswerten({ taktart: ergebnis.taktart, versatz: optionen.versatz + 1 }); });
   $("musik-teile").addEventListener("click", function (e) {
