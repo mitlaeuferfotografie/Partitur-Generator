@@ -119,7 +119,7 @@
   Namensnennung im Dialog behalten. Bestätigen sie es, kann die Datei ins Repo und das Häkchen entfallen.
 - Akkorde ohne Gesang (`ohneGesang` in `analyse.js`, 30.12.2026, Anlass „Ayelevi“: Em und Dm genau dort, wo H, G, E und A, F gesungen werden): Ist die Stimme für die
   Melodie getrennt, zieht die App sie von der Aufnahme ab und hört die Akkorde neu (80 % Begleitung, 20 % ganze Aufnahme). Takte, Teile und von Hand gesetzte Takte
-  (`hand`) bleiben. Zwölf Lieder mit Noten 87,2 → 89,6 %, mit ChordNet 88,9 → 90,7 %, dabei verliert kein Lied mehr als einen Punkt. Ganz ohne die ganze Aufnahme
+  (`hand`) bleiben. Zwölf Lieder mit Noten 87,2 → 89,6 %, mit ChordNet 88,9 → 90,7 %. Mit ChordNet verliert kein Lied mehr als einen Punkt, ohne eines fünf (97 → 92). Ganz ohne die ganze Aufnahme
   verlor eines vier bis sieben Punkte. „Ayelevi“ selbst ist nicht nachgemessen, es gab nur die Partitur.
   Offen: Bei reinen Trommelstellen erfindet die App Akkorde (Handtrommeln klingen nach Es oder Fis). Der Anteil der stärksten Töne taugt nicht als Merkmal, er ist bei
   gestimmten Trommeln höher als bei Musik.
